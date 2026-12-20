@@ -31,7 +31,7 @@ function flare(facing) {
 }
 
 // envAt(frame) -> all per-frame settings in one object:
-// { dusk, t, lights, beam, sea, shade, ground, glint, flare }.
+// { dusk, t, lights, beam, sea, shade, ground, glint, surf, flare }.
 //   sea:  for drawSea — sky(elevation), deep water, horizon haze, the sun.
 //   shade: for makeShade — the hemisphere, the sun, the haze and the point
 //   lights: the lamp plus one light in front of every window that is on.
@@ -43,6 +43,9 @@ function flare(facing) {
 //   minus the lamp (scene.js adds that). dir is the very array beam.dir
 //   holds and strength is 0.85 * beam.strength, so the water lights up
 //   exactly when the beam does.
+//   surf: for drawSurf — the options for the foam at the foot of the
+//   headland, minus the t (scene.js adds that). The foam is lit by the
+//   sky, so it cools and dims as the light goes.
 //   flare: a function facing -> { coreWeight, haloWeight } for drawGlow.
 export function envAt(frame) {
   const dusk = duskAt(frame);
@@ -132,6 +135,17 @@ export function envAt(frame) {
       reach: 400,
       sharpness: 60,
       sheen: 0.25,
+    },
+    // The surf at the foot of the headland: the options for drawSurf minus
+    // the t (scene.js adds that). The foam is lit by the sky, so it cools
+    // and dims as the light goes.
+    surf: {
+      level: 0,
+      band: 1.4,
+      drop: 0.45,
+      texScale: 2.5,
+      strength: 0.9 - 0.45 * dusk,
+      colour: mixColor([250, 244, 236], [198, 212, 226], dusk),
     },
     flare,
   };
