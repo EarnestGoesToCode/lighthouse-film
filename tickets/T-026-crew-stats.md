@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-026: Crew statistics from the dispatch logs
 
