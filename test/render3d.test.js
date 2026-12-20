@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createBuffer, clear } from '../src/buffer.js';
-import { createCamera } from '../src/camera.js';
+import { createBuffer, clear, getPixel } from '../src/buffer.js';
+import { createCamera, project } from '../src/camera.js';
 import { drawFaces } from '../src/render3d.js';
 
 // A 64x64 camera at the origin looking down +z with fov 90: focal = 32.
@@ -139,4 +139,35 @@ test('shade is called and its colour is used', () => {
   assert.ok(Math.abs(calls[0].depth - 10) < 1e-9, 'depth is the camera depth');
   const centre = (32 * 64 + 32) * 4;
   assert.deepEqual([...buf.data.subarray(centre, centre + 4)], [0, 255, 0, 255]);
+});
+
+test('sortBias paints a small face after the wall it sits on', () => {
+  // A 10 x 7 m wall at z = 0 facing -z, and a small quad 0.05 m in front of
+  // it near the wall's far (+x) end. The camera looks from an angle, so the
+  // small quad's centre is DEEPER than the wall's centre: painted by centre
+  // depth alone the wall would cover it. A sortBias pulls the small quad
+  // towards the camera for sorting, so it is painted after the wall.
+  const wall = { pts: [[5, 0, 0], [-5, 0, 0], [-5, 7, 0], [5, 7, 0]], colour: [200, 40, 40] };
+  const small = {
+    pts: [[4.6, 3, -0.05], [3.4, 3, -0.05], [3.4, 4.4, -0.05], [4.6, 4.4, -0.05]],
+    colour: [40, 200, 40],
+  };
+  const cam = createCamera({ pos: [-8, 3.5, -20], target: [0, 3.5, 0], fov: 40 });
+
+  // The setup really does put the small quad's centre deeper than the wall's.
+  const pw = project(cam, [0, 3.5, 0]);
+  const ps = project(cam, [4, 3.7, -0.05]);
+  assert.ok(ps.depth > pw.depth, 'the small quad centre must be deeper than the wall centre');
+
+  const buf = createBuffer(1280, 720);
+  clear(buf, 0, 0, 0);
+  drawFaces(buf, cam, [wall, small]);
+  // Without sortBias the wall is painted over the small quad.
+  assert.deepEqual(getPixel(buf, Math.round(ps.x), Math.round(ps.y)), [200, 40, 40, 255]);
+
+  const buf2 = createBuffer(1280, 720);
+  clear(buf2, 0, 0, 0);
+  drawFaces(buf2, cam, [wall, { ...small, sortBias: 6 }]);
+  // With sortBias: 6 the small quad is painted after the wall and shows.
+  assert.deepEqual(getPixel(buf2, Math.round(ps.x), Math.round(ps.y)), [40, 200, 40, 255]);
 });
