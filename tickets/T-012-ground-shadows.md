@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-012: Soft shadows and light pools on the ground
 
