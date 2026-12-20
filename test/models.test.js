@@ -46,6 +46,19 @@ test('allModels() has fewer than 4000 faces', () => {
   assert.equal(faces.length, headland().length + lighthouse().length + houses().length);
 });
 
+test('no headland face with mean height below 8 m has green as its largest channel', () => {
+  for (const f of headland()) {
+    const mean = (f.pts[0][1] + f.pts[1][1] + f.pts[2][1]) / 3;
+    if (mean < 8) {
+      const [r, g, b] = f.colour;
+      assert.ok(
+        !(g > r && g > b),
+        `face with mean height ${mean} has green largest: ${f.colour}`,
+      );
+    }
+  }
+});
+
 test('every lighthouse point is at or above LIGHTHOUSE_POS[1] - 1', () => {
   const floor = LIGHTHOUSE_POS[1] - 1;
   for (const f of lighthouse()) {

@@ -60,9 +60,11 @@ const ROCK = [112, 98, 82];
 
 // A triangle grid over x -120..520 and z -80..160 in 10 m cells, two
 // triangles per cell, heights from heightAt. Triangles that are all sea
-// are dropped. Flat triangles get grass green, steep ones grey-brown rock,
-// each with ONE brightness factor per triangle (a different hash for the
-// two triangles of a cell) so facets read separately without patchwork.
+// are dropped. Grass green only where the triangle is nearly flat
+// (normal[1] > 0.85) AND its mean height is above 8 m; grey-brown rock
+// elsewhere, wet rock (the rock colour times 0.7) below 3 m; each with
+// ONE brightness factor per triangle (a different hash for the two
+// triangles of a cell) so facets read separately without patchwork.
 export function headland() {
   const faces = [];
   const x0 = -120;
@@ -97,8 +99,12 @@ export function headland() {
       for (let t = 0; t < 2; t++) {
         const tri = tris[t];
         if (tri[0][1] === 0 && tri[1][1] === 0 && tri[2][1] === 0) continue;
+        const mean = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
         const n = faceNormal({ pts: tri, colour: GRASS });
-        const base = n[1] > 0.85 ? GRASS : ROCK;
+        // Grass only on high, nearly flat ground; everything else is rock,
+        // and below 3 m the rock is wet rock (the rock colour times 0.7).
+        let base = n[1] > 0.85 && mean > 8 ? GRASS : ROCK;
+        if (mean < 3) base = [ROCK[0] * 0.7, ROCK[1] * 0.7, ROCK[2] * 0.7];
         const k = 0.92 + 0.16 * hash2(i * 2 + t, j);
         faces.push({
           pts: tri,
