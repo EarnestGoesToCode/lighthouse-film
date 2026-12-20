@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-022: Wire the rock detail into the frame
 
