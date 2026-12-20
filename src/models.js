@@ -241,6 +241,7 @@ export function houses() {
     // Windows: two on the front wall (-z, towards the camera) and one on
     // the left wall (-x), 0.05 m proud of the wall so they sort in front
     // of it, normals pointing outward. Measured from the floor level.
+    // sortBias keeps them painted after their own wall.
     const tag = `house${hi}`;
     const zw = z - 3.5 - 0.05;
     const wy0 = floor + 2.3;
@@ -256,6 +257,7 @@ export function houses() {
         colour: GLASS,
         light: tag,
         glowColour: GLOW,
+        sortBias: 6,
       });
     }
     const xw = x - 5 - 0.05;
@@ -269,6 +271,7 @@ export function houses() {
       colour: GLASS,
       light: tag,
       glowColour: GLOW,
+      sortBias: 6,
     });
   }
   return faces;

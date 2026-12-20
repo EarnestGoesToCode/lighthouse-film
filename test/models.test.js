@@ -26,6 +26,12 @@ test('houses have exactly 9 window faces, 3 per house tag', () => {
   }
 });
 
+test('every window face carries sortBias 6 so it paints after its wall', () => {
+  for (const f of houses().filter((f) => f.light !== undefined)) {
+    assert.equal(f.sortBias, 6, `window ${f.light} is missing sortBias`);
+  }
+});
+
 test('every window normal points away from its house centre', () => {
   for (const f of houses().filter((f) => f.light !== undefined)) {
     const hi = Number(f.light.slice(5));

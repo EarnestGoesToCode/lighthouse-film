@@ -50,8 +50,12 @@ export function drawFaces(buf, cam, faces, shade = null) {
     items.push({ face, normal, centre, clipped, depth });
   }
 
-  // Painter's algorithm: farthest first.
-  items.sort((a, b) => b.depth - a.depth);
+  // Painter's algorithm: farthest first. A face may carry a sortBias
+  // (metres) that pulls its SORT depth towards the camera, so small faces
+  // like windows are painted after the wall they sit on even when their
+  // centre is deeper; the depth handed to shade stays the true one.
+  const sortDepth = (item) => item.depth - (item.face.sortBias || 0);
+  items.sort((a, b) => sortDepth(b) - sortDepth(a));
 
   for (const item of items) {
     const pts = item.clipped.map(([xc, yc, zc]) => [
