@@ -3,11 +3,12 @@
 import { createBuffer } from './buffer.js';
 import { cameraAt } from './timeline.js';
 import { envAt } from './env.js';
-import { drawSky, sunGlow, SUN_DIR } from './sky.js';
+import { drawSky, sunGlow, sunDirAt } from './sky.js';
 import { horizonY } from './camera.js';
 import { drawSea } from './sea.js';
 import { allModels, windowCentres, LAMP_POS } from './models.js';
 import { drawFaces } from './render3d.js';
+import { drawGroundFx, sceneDepth } from './groundfx.js';
 import { makeShade } from './lighting.js';
 import { drawBeam, drawGlow, beamFacing } from './beam.js';
 import { clearLayer, compositeLayer, bloom, vignette } from './post.js';
@@ -18,9 +19,17 @@ export const WIDTH = 1280, HEIGHT = 720, FPS = 30, FRAMES = 900;
 const MODELS = allModels();
 const WINDOWS = windowCentres();
 
-// The 2x layer the models are antialiased into. Kept between calls; it is
-// only re-created when the frame size changes.
+// The 2x layer the models are antialiased into, the per-pixel face ids the
+// ground fx and the depth pass read, and the scene depth the beam is hidden
+// behind. Kept between calls; they are only re-created when the frame size
+// changes. The ids are cleared and the depth is refilled on every call, so
+// nothing leaks from one frame into the next.
 let layer = null;
+let ids = null;
+let depth = null;
+// The { data, width, height } object handed to drawBeam as its depth, kept
+// between calls like the arrays it wraps.
+const depthOpts = { data: null, width: 0, height: 0 };
 
 // Closes the seam under the sun: the sea gets the same sun glow the sky has,
 // so the two meet at the horizon with no hard line. Every sea pixel adds
@@ -35,7 +44,7 @@ function drawSunSeam(buf, cam, dusk) {
   const [fx, fy, fz] = cam.forward;
   const [rx, ry, rz] = cam.right;
   const [ux, uy, uz] = cam.up;
-  const [sunX, sunY, sunZ] = SUN_DIR;
+  const [sunX, sunY, sunZ] = sunDirAt(dusk);
   const w2 = width / 2;
   const h2 = height / 2;
   const focal = cam.focal;
@@ -84,30 +93,44 @@ export function renderLayers(buf, frame, opts = {}) {
   drawSea(buf, cam, env.t, env.sea);
   if (env.dusk < 0.6) drawSunSeam(buf, cam, env.dusk);
 
-  // 4. The models, antialiased in a 2x layer and composited on top.
+  // 4. The models, antialiased in a 2x layer and composited on top. The
+  //    ground fx run on the layer with the ids, so they are antialiased
+  //    with everything else; the scene depth then hides the beam behind
+  //    the land.
   if (models) {
     const lw = 2 * buf.width;
     const lh = 2 * buf.height;
     if (!layer || layer.width !== lw || layer.height !== lh) {
       layer = createBuffer(lw, lh);
+      ids = new Uint16Array(lw * lh);
+      depth = new Float32Array(lw * lh);
     }
     clearLayer(layer);
     const cam2 = cameraAt(frame, lw, lh);
-    drawFaces(layer, cam2, MODELS, makeShade(env.shade));
+    ids.fill(0);
+    drawFaces(layer, cam2, MODELS, makeShade(env.shade), ids);
+    drawGroundFx(layer, cam2, MODELS, ids, env.ground);
     compositeLayer(buf, layer, 2);
+    sceneDepth(cam2, MODELS, ids, depth);
+    depthOpts.data = depth;
+    depthOpts.width = lw;
+    depthOpts.height = lh;
   }
 
   // 5. The beam, the lamp glow and the window glows.
   if (beam) {
-    drawBeam(buf, cam, {
+    const beamOpts = {
       lamp: LAMP_POS,
       dir: env.beam.dir,
       strength: env.beam.strength,
-    });
+    };
+    if (models) beamOpts.depth = depthOpts;
+    drawBeam(buf, cam, beamOpts);
     const facing = beamFacing(cam, LAMP_POS, env.beam.dir) * env.beam.strength;
     drawGlow(buf, cam, LAMP_POS, {
       strength: env.lights.lamp * (0.9 + 3 * facing),
       radius: 3 + 40 * facing,
+      ...env.flare(facing),
     });
     for (const w of WINDOWS) {
       const v = env.lights[w.light];

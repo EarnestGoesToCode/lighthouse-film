@@ -1,40 +1,60 @@
-// The per-frame environment: every setting the sea, the shading and the
-// beam need, in one object. No Node imports; browser-safe. No Math.random.
+// The per-frame environment: every setting the sea, the shading, the ground
+// and the beam need, in one object. No Node imports; browser-safe.
+// No Math.random.
 
 import { clamp } from './mathutil.js';
 import { mixColor } from './color.js';
-import { duskAt, skyColor, horizonColor, SUN_DIR } from './sky.js';
+import { duskAt, skyColor, horizonColor, sunDirAt } from './sky.js';
 import { timeAt, lightsAt, beamAt } from './timeline.js';
-import { LAMP_POS, windowCentres } from './models.js';
+import { LAMP_POS, windowCentres, occluders } from './models.js';
 
-// The windows are built once at module load, not per frame.
+// The windows and the shadow casters are built once at module load, not
+// per frame.
 const WINDOWS = windowCentres();
+const OCCLUDERS = occluders();
+
+// A normalized horizontal vector as two numbers, [x, z].
+function normalize2(x, z) {
+  const len = Math.hypot(x, z);
+  if (len === 0) return [0, 0];
+  return [x / len, z / len];
+}
+
+// The lamp glow weights for a facing of 0..1: as the beam swings towards
+// the camera the flare softens and widens — a smaller core, a bigger halo.
+// Pure: the same facing always gives the same weights.
+function flare(facing) {
+  return {
+    coreWeight: 1 - 0.75 * facing,
+    haloWeight: 0.35 + 1.6 * facing,
+  };
+}
 
 // envAt(frame) -> all per-frame settings in one object:
-// { dusk, t, lights, beam, sea, shade }.
+// { dusk, t, lights, beam, sea, shade, ground, flare }.
 //   sea:  for drawSea — sky(elevation), deep water, horizon haze, the sun.
 //   shade: for makeShade — the hemisphere, the sun, the haze and the point
 //   lights: the lamp plus one light in front of every window that is on.
+//   ground: for drawGroundFx — the shadow casters, the contact-shadow ao,
+//   the long-shadow direction and strength (the long shadows fade out as
+//   the sun sets) and the light pools: one point per lit window, the same
+//   entries shade.points uses, and not the lamp.
+//   flare: a function facing -> { coreWeight, haloWeight } for drawGlow.
 export function envAt(frame) {
   const dusk = duskAt(frame);
   const lights = lightsAt(frame);
   const sun = clamp(1 - dusk / 0.6, 0, 1);
+  // The setting sun: the same compass direction, sinking below the horizon.
+  const sunDir = sunDirAt(dusk);
 
-  // The lamp light, always present (strength 0 while the lamp is off),
-  // plus one light per lit window: the window centre moved 2.5 m out along
+  // One light per lit window: the window centre moved 2.5 m out along
   // its normal and 0.5 m down, so it lights the wall around the window.
-  const points = [
-    {
-      pos: LAMP_POS,
-      colour: [255, 220, 150],
-      strength: 1.2 * lights.lamp,
-      radius: 12,
-    },
-  ];
+  // The same entries go into shade.points (after the lamp) and ground.points.
+  const windowPoints = [];
   for (const w of WINDOWS) {
     const v = lights[w.light];
     if (v > 0) {
-      points.push({
+      windowPoints.push({
         pos: [
           w.pos[0] + 2.5 * w.normal[0],
           w.pos[1] - 0.5,
@@ -47,6 +67,21 @@ export function envAt(frame) {
     }
   }
 
+  // The lamp light, always present (strength 0 while the lamp is off).
+  const points = [
+    {
+      pos: LAMP_POS,
+      colour: [255, 220, 150],
+      strength: 1.2 * lights.lamp,
+      radius: 12,
+    },
+    ...windowPoints,
+  ];
+
+  // The long shadows point away from the sun and fade out as the sun sets.
+  const shadowDir = normalize2(-sunDir[0], -sunDir[2]);
+  const shadowStrength = 0.5 * clamp(1 - dusk / 0.5, 0, 1);
+
   return {
     dusk,
     t: timeAt(frame),
@@ -57,12 +92,12 @@ export function envAt(frame) {
       deep: mixColor([14, 30, 44], [4, 8, 14], dusk),
       haze: horizonColor(dusk),
       hazeDensity: 0.0025,
-      sunDir: SUN_DIR,
+      sunDir,
       sunColour: [255, 210, 150],
       sunStrength: sun,
     },
     shade: {
-      sunDir: SUN_DIR,
+      sunDir,
       sunColour: [255, 150, 90],
       sunStrength: 0.9 * sun,
       skyTop: mixColor([120, 115, 150], [40, 48, 72], dusk),
@@ -72,5 +107,13 @@ export function envAt(frame) {
       lights,
       points,
     },
+    ground: {
+      occluders: OCCLUDERS,
+      ao: 0.55,
+      shadowDir,
+      shadowStrength,
+      points: windowPoints,
+    },
+    flare,
   };
 }

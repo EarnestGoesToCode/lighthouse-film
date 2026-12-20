@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { envAt } from '../src/env.js';
-import { duskAt, horizonColor } from '../src/sky.js';
+import { duskAt, sunDirAt, horizonColor } from '../src/sky.js';
 import { LAMP_POS } from '../src/models.js';
 
 // A colour is three finite numbers.
@@ -72,4 +72,97 @@ test('every colour in the environment is three finite numbers', () => {
       );
     }
   }
+});
+
+// --- T-015: the setting sun, the ground and the flare ---
+
+test('envAt(0): sea.sunDir and shade.sunDir are sunDirAt(duskAt(0))', () => {
+  const env = envAt(0);
+  const expected = sunDirAt(duskAt(0));
+  assert.deepEqual(env.sea.sunDir, expected, 'sea.sunDir at frame 0');
+  assert.deepEqual(env.shade.sunDir, expected, 'shade.sunDir at frame 0');
+});
+
+test('envAt(880): the sun has set, sea.sunDir dips below the horizon', () => {
+  const env = envAt(880);
+  assert.ok(
+    env.sea.sunDir[1] < 0,
+    `sea.sunDir[1] at frame 880 is ${env.sea.sunDir[1]}, expected negative`
+  );
+  assert.deepEqual(
+    env.shade.sunDir,
+    env.sea.sunDir,
+    'shade.sunDir is not the same vector as sea.sunDir'
+  );
+  assert.deepEqual(
+    env.sea.sunDir,
+    sunDirAt(duskAt(880)),
+    'sea.sunDir is not sunDirAt(dusk)'
+  );
+});
+
+test('ground: the shadow casters, the direction and the strength', () => {
+  const env = envAt(0);
+  const g = env.ground;
+  assert.equal(g.occluders.length, 4, 'occluders: the lighthouse and three houses');
+  assert.equal(g.ao, 0.55, 'ao');
+  const len = Math.hypot(g.shadowDir[0], g.shadowDir[1]);
+  assert.ok(Math.abs(len - 1) < 1e-9, `shadowDir has length ${len}, expected 1`);
+  const sunDir = env.sea.sunDir;
+  const dot = g.shadowDir[0] * sunDir[0] + g.shadowDir[1] * sunDir[2];
+  assert.ok(dot < 0, `shadowDir points towards the sun (dot ${dot})`);
+  assert.equal(g.shadowStrength, 0.5, 'shadowStrength at frame 0');
+});
+
+test('ground: the long shadows fade out as the sun sets', () => {
+  assert.equal(envAt(0).ground.shadowStrength, 0.5, 'shadowStrength at frame 0');
+  assert.equal(
+    envAt(880).ground.shadowStrength,
+    0,
+    'shadowStrength late in the film'
+  );
+});
+
+test('ground.points: empty before any window is lit, one entry per lit window later', () => {
+  assert.deepEqual(envAt(0).ground.points, [], 'points before any window is lit');
+  // Frame 450: only house1 is on, with its three windows.
+  const mid = envAt(450);
+  assert.equal(mid.ground.points.length, 3, 'lit windows at frame 450');
+  assert.deepEqual(
+    mid.ground.points,
+    mid.shade.points.filter((p) => p.pos !== LAMP_POS),
+    'ground points are not the shade window entries'
+  );
+  // Frame 899: all nine windows are on.
+  const late = envAt(899);
+  assert.equal(late.ground.points.length, 9, 'lit windows at frame 899');
+  assert.deepEqual(
+    late.ground.points,
+    late.shade.points.filter((p) => p.pos !== LAMP_POS),
+    'ground points are not the shade window entries'
+  );
+  for (const p of late.ground.points) {
+    assert.notEqual(p.pos, LAMP_POS, 'the lamp is in ground.points');
+    assert.equal(p.radius, 5, 'window light radius');
+    assert.equal(p.strength, 0.9, 'window light strength with the light full on');
+  }
+});
+
+test('flare: the lamp glow weights soften and widen with facing', () => {
+  const env = envAt(0);
+  assert.deepEqual(
+    env.flare(0),
+    { coreWeight: 1, haloWeight: 0.35 },
+    'flare(0)'
+  );
+  const f1 = env.flare(1);
+  assert.ok(f1.coreWeight < 1, 'flare(1) core is not smaller than at facing 0');
+  assert.ok(f1.haloWeight > 0.35, 'flare(1) halo is not bigger than at facing 0');
+  // Pure: the same facing always gives the same weights.
+  assert.deepEqual(env.flare(1), f1, 'flare is not pure');
+  assert.deepEqual(
+    env.flare(0),
+    { coreWeight: 1, haloWeight: 0.35 },
+    'flare(0) is not the same the second time'
+  );
 });
