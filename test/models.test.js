@@ -39,9 +39,9 @@ test('allModels() gives the same result twice', () => {
   assert.deepEqual(allModels(), allModels());
 });
 
-test('allModels() has fewer than 3000 faces', () => {
+test('allModels() has fewer than 4000 faces', () => {
   const faces = allModels();
-  assert.ok(faces.length < 3000, `${faces.length} faces`);
+  assert.ok(faces.length < 4000, `${faces.length} faces`);
   // The individual builders agree with the concatenation.
   assert.equal(faces.length, headland().length + lighthouse().length + houses().length);
 });

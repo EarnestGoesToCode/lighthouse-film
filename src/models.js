@@ -2,7 +2,7 @@
 // Everything is deterministic (no Math.random) so repeats are identical.
 // No Node imports; browser-safe.
 
-import { smoothstep, clamp } from './mathutil.js';
+import { smoothstep } from './mathutil.js';
 import { faceNormal, box, frustum, gableRoof } from './mesh.js';
 
 // --- deterministic integer hash and smooth value noise (this file only) ---
@@ -34,16 +34,21 @@ function valueNoise(x, z) {
 
 // Ground height in metres at [x, z]; 0 where there is sea.
 // A promontory: sea to the left and in front (towards -z), land running
-// off to the right. Steep cliffs, a fairly flat top with gentle bumps,
-// rising slowly to about 35 m at x = 500.
+// off to the right. The inputs are warped first so the coastline wanders
+// with coves and buttresses; the cliffs rise within about 12 m, the top is
+// fairly flat with gentle and finer bumps, rising slowly to about 35 m at
+// x = 500.
 export function heightAt(x, z) {
-  const land = smoothstep(-110, -40, x);
-  const front = smoothstep(-75, -45, z);
+  const zz = z + 24 * (valueNoise(x / 45, 3.7) - 0.5);
+  const xx = x + 24 * (valueNoise(9.1, z / 45) - 0.5);
+  const land = smoothstep(-108, -94, xx);
+  const front = smoothstep(-66, -54, zz);
   const back = 1 - smoothstep(110, 155, z);
   const mask = land * front * back;
   if (mask <= 0) return 0;
   let h = 24 * Math.pow(mask, 0.6);
   h += (valueNoise(x / 90, z / 90) - 0.5) * 4 * mask;
+  h += (valueNoise(x / 25, z / 25) - 0.5) * 3 * mask;
   h += 11 * smoothstep(0, 500, x) * mask;
   return h;
 }
@@ -53,17 +58,18 @@ export function heightAt(x, z) {
 const GRASS = [92, 128, 64];
 const ROCK = [112, 98, 82];
 
-// A triangle grid over x -120..520 and z -80..160 in 20 m cells, two
+// A triangle grid over x -120..520 and z -80..160 in 10 m cells, two
 // triangles per cell, heights from heightAt. Triangles that are all sea
 // are dropped. Flat triangles get grass green, steep ones grey-brown rock,
-// each varied a little by a hash of the cell so facets read separately.
+// each with ONE brightness factor per triangle (a different hash for the
+// two triangles of a cell) so facets read separately without patchwork.
 export function headland() {
   const faces = [];
   const x0 = -120;
   const z0 = -80;
-  const cell = 20;
-  const nx = (520 - x0) / cell; // 32
-  const nz = (160 - z0) / cell; // 12
+  const cell = 10;
+  const nx = (520 - x0) / cell; // 64
+  const nz = (160 - z0) / cell; // 24
 
   const H = [];
   for (let i = 0; i <= nx; i++) {
@@ -88,14 +94,16 @@ export function headland() {
         [[xa, h00, za], [xa, h01, zb], [xb, h11, zb]],
         [[xa, h00, za], [xb, h11, zb], [xb, h10, za]],
       ];
-      for (const tri of tris) {
+      for (let t = 0; t < 2; t++) {
+        const tri = tris[t];
         if (tri[0][1] === 0 && tri[1][1] === 0 && tri[2][1] === 0) continue;
         const n = faceNormal({ pts: tri, colour: GRASS });
         const base = n[1] > 0.85 ? GRASS : ROCK;
-        const colour = [0, 1, 2].map((c) =>
-          clamp(base[c] + (hash2(i * 3 + c, j) - 0.5) * 16, 0, 255),
-        );
-        faces.push({ pts: tri, colour });
+        const k = 0.92 + 0.16 * hash2(i * 2 + t, j);
+        faces.push({
+          pts: tri,
+          colour: [base[0] * k, base[1] * k, base[2] * k],
+        });
       }
     }
   }
@@ -133,9 +141,11 @@ export function lighthouse() {
   const faces = [];
 
   // The tower tapers linearly from 4.5 at the base to 3.2 at the top.
+  // Its first band starts 1 m below LIGHTHOUSE_POS so no gap shows on
+  // bumpy ground; everything above stays where the spec puts it.
   const radiusAt = (y) => 4.5 + ((3.2 - 4.5) * y) / TOWER_H;
   const bands = [
-    [0, 9, WHITE],
+    [-1, 9, WHITE],
     [9, 12, RED],
     [12, 18, WHITE],
     [18, 21, RED],
@@ -195,7 +205,8 @@ export function houses() {
   const faces = [];
   for (const [x, z] of HOUSE_SITES) {
     const h = heightAt(x, z);
-    const min = [x - 5, h, z - 3.5];
+    // The box starts 1 m below the ground so no gap shows on bumpy ground.
+    const min = [x - 5, h - 1, z - 3.5];
     const max = [x + 5, h + 6, z + 3.5];
     faces.push(...box(min, max, WALL));
     faces.push(...gableRoof(min, max, 2.5, SLATE));
