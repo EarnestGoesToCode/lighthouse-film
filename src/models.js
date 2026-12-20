@@ -2,8 +2,8 @@
 // Everything is deterministic (no Math.random) so repeats are identical.
 // No Node imports; browser-safe.
 
-import { smoothstep } from './mathutil.js';
-import { faceNormal, box, frustum, gableRoof } from './mesh.js';
+import { smoothstep, clamp } from './mathutil.js';
+import { faceNormal, faceCentre, box, frustum, gableRoof } from './mesh.js';
 
 // --- deterministic integer hash and smooth value noise (this file only) ---
 
@@ -50,6 +50,9 @@ export function heightAt(x, z) {
   h += (valueNoise(x / 90, z / 90) - 0.5) * 4 * mask;
   h += (valueNoise(x / 25, z / 25) - 0.5) * 3 * mask;
   h += 11 * smoothstep(0, 500, x) * mask;
+  // Inland rise: the ground climbs about 15 cm per metre going inland from
+  // the cliff edge (zz is the warped z used for the front mask), up to +18 m.
+  h += 0.15 * clamp(zz + 45, 0, 120) * mask;
   return h;
 }
 
@@ -201,13 +204,19 @@ export function lighthouse() {
 // --- houses ---
 
 export const HOUSE_SITES = [
-  [110, 30],
-  [155, 60],
-  [205, 15],
+  [-28, -22],
+  [86, -20],
+  [124, -4],
 ];
 
-// Three small houses right of the lighthouse: a box about 10 x 6 x 7 m
-// sitting on heightAt with a gable roof. Walls off-white, roofs dark slate.
+// Three small houses around the lighthouse (one to the left, two to the
+// right), near the cliff edge on ground that rises gently inland, so their
+// lit windows are seen from the water. Each box about 10 x 6 x 7 m with a
+// gable roof. The box bottom is 1 m below the LOWEST footprint corner and
+// the floor level (where the 7 m walls and the windows are measured from)
+// is the HIGHEST corner, so no gap shows on the downhill side and the
+// windows stay above ground; roof and windows move with the floor level.
+// Walls off-white, roofs dark slate.
 export function houses() {
   const WALL = [226, 221, 206];
   const SLATE = [68, 74, 84];
@@ -216,18 +225,25 @@ export function houses() {
   const faces = [];
   for (let hi = 0; hi < HOUSE_SITES.length; hi++) {
     const [x, z] = HOUSE_SITES[hi];
-    const h = heightAt(x, z);
-    // The box starts 1 m below the ground so no gap shows on bumpy ground.
-    const min = [x - 5, h - 1, z - 3.5];
-    const max = [x + 5, h + 6, z + 3.5];
+    // Ground under the four footprint corners.
+    const hs = [
+      heightAt(x - 5, z - 3.5),
+      heightAt(x + 5, z - 3.5),
+      heightAt(x - 5, z + 3.5),
+      heightAt(x + 5, z + 3.5),
+    ];
+    const lo = Math.min(...hs);
+    const floor = Math.max(...hs);
+    const min = [x - 5, lo - 1, z - 3.5];
+    const max = [x + 5, floor + 7, z + 3.5];
     faces.push(...box(min, max, WALL));
     faces.push(...gableRoof(min, max, 2.5, SLATE));
     // Windows: two on the front wall (-z, towards the camera) and one on
     // the left wall (-x), 0.05 m proud of the wall so they sort in front
-    // of it, normals pointing outward.
+    // of it, normals pointing outward. Measured from the floor level.
     const tag = `house${hi}`;
     const zw = z - 3.5 - 0.05;
-    const wy0 = h + 2.3;
+    const wy0 = floor + 2.3;
     const wy1 = wy0 + 1.4;
     for (const wx of [x - 2.5, x + 2.5]) {
       faces.push({
@@ -256,6 +272,14 @@ export function houses() {
     });
   }
   return faces;
+}
+
+// Centre and outward normal of every lit window face, one entry per window
+// (9 entries), for tests and later tickets.
+export function windowCentres() {
+  return houses()
+    .filter((f) => f.light !== undefined)
+    .map((f) => ({ light: f.light, pos: faceCentre(f), normal: faceNormal(f) }));
 }
 
 // Everything, in draw order: headland, lighthouse, houses.
