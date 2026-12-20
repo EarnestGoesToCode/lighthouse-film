@@ -1,4 +1,13 @@
-Status: in progress (qwen-2)
+Status: open
+
+> **STOPPED — do not dispatch.** Eisley stopped this ticket on 2026-12-20,
+> 22 minutes in, before it had committed anything. 60 fps and the shutter
+> move to the train film instead, where they are brief requirements from
+> the start rather than a retrofit. This file is kept as the record of the
+> design: src/film.js as the one home for FPS and FRAMES, the timeline
+> keyed on seconds and normalized progress, and the test that proves the
+> shot did not move. The train film's T-001 carries that design forward.
+> The lighthouse film stays at 30 fps and 900 frames.
 
 # T-031: 60 frames a second, and one source of truth for timing
 
