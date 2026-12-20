@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-004: Polygon fill with depth sorting; headland, lighthouse and houses
 
