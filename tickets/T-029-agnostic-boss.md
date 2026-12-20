@@ -1,4 +1,4 @@
-Status: open
+Status: in progress (qwen-2)
 
 # T-029: Make the boss contract model-agnostic
 

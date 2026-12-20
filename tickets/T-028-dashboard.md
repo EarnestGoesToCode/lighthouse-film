@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-028: A dashboard page
 
