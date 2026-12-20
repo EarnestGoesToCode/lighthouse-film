@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createBuffer, clear } from '../src/buffer.js';
 import { createCamera } from '../src/camera.js';
 import { drawFaces } from '../src/render3d.js';
+import { faceNormal, faceCentre } from '../src/mesh.js';
+import { dot, sub } from '../src/vec3.js';
 import {
   heightAt,
   headland,
@@ -14,6 +16,32 @@ import {
   houses,
   allModels,
 } from '../src/models.js';
+
+test('houses have exactly 9 window faces, 3 per house tag', () => {
+  const windows = houses().filter((f) => f.light !== undefined);
+  assert.equal(windows.length, 9);
+  for (const tag of ['house0', 'house1', 'house2']) {
+    assert.equal(windows.filter((f) => f.light === tag).length, 3);
+  }
+});
+
+test('every window normal points away from its house centre', () => {
+  for (const f of houses().filter((f) => f.light !== undefined)) {
+    const hi = Number(f.light.slice(5));
+    const [x, z] = HOUSE_SITES[hi];
+    const centre = [x, heightAt(x, z), z];
+    const away = dot(faceNormal(f), sub(faceCentre(f), centre));
+    assert.ok(away > 0, `window ${f.light} normal points inward`);
+  }
+});
+
+test('lantern faces carry light lamp and a glow colour', () => {
+  const lamp = lighthouse().filter((f) => f.light === 'lamp');
+  assert.equal(lamp.length, 16);
+  for (const f of lamp) {
+    assert.deepEqual(f.glowColour, [255, 236, 170]);
+  }
+});
 
 test('heightAt(30, 0) is between 18 and 32', () => {
   const h = heightAt(30, 0);
