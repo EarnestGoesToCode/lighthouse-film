@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-017: Wire the beam's light on the water into the frame
 
