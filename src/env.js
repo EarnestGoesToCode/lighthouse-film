@@ -25,8 +25,8 @@ function normalize2(x, z) {
 // Pure: the same facing always gives the same weights.
 function flare(facing) {
   return {
-    coreWeight: 1 - 0.75 * facing,
-    haloWeight: 0.35 + 1.6 * facing,
+    coreWeight: 1 - 0.45 * facing,
+    haloWeight: 0.35 + 0.55 * facing,
   };
 }
 

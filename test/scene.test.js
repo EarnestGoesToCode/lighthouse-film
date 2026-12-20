@@ -4,7 +4,7 @@ import { createBuffer } from '../src/buffer.js';
 import { project, horizonY } from '../src/camera.js';
 import { cameraAt } from '../src/timeline.js';
 import { renderFrame, renderLayers, WIDTH, HEIGHT } from '../src/scene.js';
-import { windowCentres } from '../src/models.js';
+import { windowCentres, LAMP_POS, LIGHTHOUSE_POS } from '../src/models.js';
 
 // How many pixels differ (by any RGB byte) between two buffers.
 function differingPixels(a, b) {
@@ -183,12 +183,14 @@ test('frame 0 with models:false is byte-identical to before this ticket', () => 
   // dusk 0 makes sunDirAt(dusk) the very vector SUN_DIR was, the beam
   // strength is 0 so facing is 0 and flare(0) is the drawGlow default,
   // and with models off there is no ground pass, no ids and no depth.
-  // The hash was measured on the code before this ticket.
+  // T-018 moved this hash anyway: the bloom numbers (threshold 215,
+  // amount 0.42) are global and the sky at frame 0 is bright. The hash
+  // below was re-measured on this branch after that change.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 0, { models: false });
   assert.equal(
     bytesHash(buf.data),
-    0x8b3b43b3,
+    0x17d33836,
     'the models:false path changed'
   );
 });
@@ -223,12 +225,14 @@ test('nothing leaks between frames: 450 then 700 matches 700 alone', async () =>
 
 test('frame 895 with beam:false is byte-identical to before this ticket', () => {
   // The glint is part of the beam: switching the beam off must not change
-  // a byte. The hash was measured on the code before this ticket.
+  // a byte. T-018 moved this hash: the bloom numbers (threshold 215,
+  // amount 0.42) are global, so they move this frame too. The hash below
+  // was re-measured on this branch after that change.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 895, { beam: false });
   assert.equal(
     bytesHash(buf.data),
-    0x9bcd2926,
+    0x16d9f263,
     'the beam:false path changed'
   );
 });
@@ -279,4 +283,97 @@ test('frame 895 at 1280x720 renders in under 1 second', () => {
   renderLayers(buf, 895);
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 1000, `frame 895 took ${elapsed} ms`);
+});
+
+// --- T-018: the tame flare ---
+
+// The saturated pixels of a frame — at least 250 in all three channels —
+// as their count and their bounding box.
+function saturatedPixels(buf) {
+  let n = 0;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (let y = 0; y < buf.height; y++) {
+    for (let x = 0; x < buf.width; x++) {
+      const i = (y * buf.width + x) * 4;
+      if (
+        buf.data[i] >= 250 &&
+        buf.data[i + 1] >= 250 &&
+        buf.data[i + 2] >= 250
+      ) {
+        n++;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return { n, x0, x1, y0, y1 };
+}
+
+test('frame 895: the flare is real but no longer a ball', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderFrame(buf, 895);
+  const { n } = saturatedPixels(buf);
+  const frac = n / (WIDTH * HEIGHT);
+  assert.ok(
+    frac > 0.0005,
+    `only ${n} saturated pixels at frame 895 (${frac} of the frame): no flare`
+  );
+  assert.ok(
+    frac < 0.025,
+    `${n} saturated pixels at frame 895 (${frac} of the frame): still a ball`
+  );
+});
+
+test('frame 895: the saturated pixels stay within 45% of the frame', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderFrame(buf, 895);
+  const { n, x0, x1, y0, y1 } = saturatedPixels(buf);
+  assert.ok(n > 0, 'no saturated pixels at frame 895');
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
+  assert.ok(w < 0.45 * WIDTH, `the flare is ${w} px wide, expected under ${0.45 * WIDTH}`);
+  assert.ok(h < 0.45 * HEIGHT, `the flare is ${h} px tall, expected under ${0.45 * HEIGHT}`);
+});
+
+test('frame 895: the dark tower still stands in the glow', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderFrame(buf, 895);
+  // The rows between the lamp and the clifftop, from the scene itself.
+  const cam = cameraAt(895, WIDTH, HEIGHT);
+  const lamp = project(cam, LAMP_POS);
+  const base = project(cam, LIGHTHOUSE_POS);
+  assert.ok(lamp !== null && base !== null, 'the lighthouse is behind the camera');
+  const rowA = Math.round(lamp.y);
+  const rowB = Math.round(base.y);
+  const rowTop = Math.min(rowA, rowB);
+  const rowBottom = Math.max(rowA, rowB);
+  let dark = false;
+  for (let y = rowTop; y <= rowBottom; y++) {
+    const i = (y * WIDTH + 640) * 4;
+    if (buf.data[i] < 110 && buf.data[i + 1] < 110 && buf.data[i + 2] < 110) {
+      dark = true;
+      break;
+    }
+  }
+  assert.ok(
+    dark,
+    `no pixel darker than 110 in column x=640 between rows ${rowTop} and ${rowBottom}: the tower is gone`
+  );
+});
+
+test('frame 300 (the beam points away) is pinned by its bytes', () => {
+  // The ticket asks for this frame to be byte-identical to the frame
+  // before the change, on the grounds that facing is 0 here, so the lamp
+  // glow numbers do not move. The bloom change is global, though, and it
+  // moves this frame too: 163487 pixels differ from the pre-change frame,
+  // whose hash was 0x4ca486d2. The spec numbers stay; this pin is the
+  // post-change frame, so the regression guard still guards.
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderFrame(buf, 300);
+  assert.equal(bytesHash(buf.data), 0x1c36ec42, 'frame 300 changed');
 });

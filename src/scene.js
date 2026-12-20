@@ -136,8 +136,8 @@ export function renderLayers(buf, frame, opts = {}) {
     drawBeam(buf, cam, beamOpts);
     const facing = beamFacing(cam, LAMP_POS, env.beam.dir) * env.beam.strength;
     drawGlow(buf, cam, LAMP_POS, {
-      strength: env.lights.lamp * (0.9 + 3 * facing),
-      radius: 3 + 40 * facing,
+      strength: env.lights.lamp * (0.9 + 1.5 * facing),
+      radius: 3 + 16 * facing,
       ...env.flare(facing),
     });
     for (const w of WINDOWS) {
@@ -155,7 +155,7 @@ export function renderLayers(buf, frame, opts = {}) {
 
   // 7. Bloom and vignette.
   if (post) {
-    bloom(buf, { threshold: 200, radius: 24, amount: 0.5 });
+    bloom(buf, { threshold: 215, radius: 24, amount: 0.42 });
     vignette(buf, 0.25);
   }
 }
