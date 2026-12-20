@@ -166,19 +166,22 @@ export function lighthouse() {
   faces.push(
     ...frustum(centre, base + TOWER_H, base + TOWER_H + DECK_H, 4.6, 4.6, SIDES, DARK, true),
   );
-  // Lantern room.
-  faces.push(
-    ...frustum(
-      centre,
-      base + TOWER_H + DECK_H,
-      base + TOWER_H + DECK_H + LANTERN_H,
-      2.4,
-      2.4,
-      SIDES,
-      PALE,
-      false,
-    ),
+  // Lantern room: tagged so the lighting ticket can make it glow.
+  const lantern = frustum(
+    centre,
+    base + TOWER_H + DECK_H,
+    base + TOWER_H + DECK_H + LANTERN_H,
+    2.4,
+    2.4,
+    SIDES,
+    PALE,
+    false,
   );
+  for (const f of lantern) {
+    f.light = 'lamp';
+    f.glowColour = [255, 236, 170];
+  }
+  faces.push(...lantern);
   // Cone roof: radius 2.9 down to a point.
   faces.push(
     ...frustum(
@@ -208,14 +211,49 @@ export const HOUSE_SITES = [
 export function houses() {
   const WALL = [226, 221, 206];
   const SLATE = [68, 74, 84];
+  const GLASS = [30, 34, 44];
+  const GLOW = [255, 190, 100];
   const faces = [];
-  for (const [x, z] of HOUSE_SITES) {
+  for (let hi = 0; hi < HOUSE_SITES.length; hi++) {
+    const [x, z] = HOUSE_SITES[hi];
     const h = heightAt(x, z);
     // The box starts 1 m below the ground so no gap shows on bumpy ground.
     const min = [x - 5, h - 1, z - 3.5];
     const max = [x + 5, h + 6, z + 3.5];
     faces.push(...box(min, max, WALL));
     faces.push(...gableRoof(min, max, 2.5, SLATE));
+    // Windows: two on the front wall (-z, towards the camera) and one on
+    // the left wall (-x), 0.05 m proud of the wall so they sort in front
+    // of it, normals pointing outward.
+    const tag = `house${hi}`;
+    const zw = z - 3.5 - 0.05;
+    const wy0 = h + 2.3;
+    const wy1 = wy0 + 1.4;
+    for (const wx of [x - 2.5, x + 2.5]) {
+      faces.push({
+        pts: [
+          [wx + 0.6, wy0, zw],
+          [wx - 0.6, wy0, zw],
+          [wx - 0.6, wy1, zw],
+          [wx + 0.6, wy1, zw],
+        ],
+        colour: GLASS,
+        light: tag,
+        glowColour: GLOW,
+      });
+    }
+    const xw = x - 5 - 0.05;
+    faces.push({
+      pts: [
+        [xw, wy0, z + 0.6],
+        [xw, wy1, z + 0.6],
+        [xw, wy1, z - 0.6],
+        [xw, wy0, z - 0.6],
+      ],
+      colour: GLASS,
+      light: tag,
+      glowColour: GLOW,
+    });
   }
   return faces;
 }
