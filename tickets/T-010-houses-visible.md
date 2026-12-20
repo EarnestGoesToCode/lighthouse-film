@@ -12,6 +12,8 @@ windows are seen from the water for the whole film.
 ## Files this ticket may touch
 - src/models.js
 - test/models.test.js
+- src/render3d.js (send-back 1)
+- test/render3d.test.js (send-back 1)
 
 Read first (do not edit): src/camera.js, src/mesh.js, tools/preview-light.js.
 
@@ -59,6 +61,21 @@ node tools/preview-light.js
 ```
 
 ## Notes from the boss
+### Send-back 1
+The houses are now seen from the sea and the layout is accepted. One defect,
+which you reported correctly: a window can be painted over by its own wall,
+because faces are sorted by the depth of their centre. Fix it in the renderer:
+1. src/render3d.js: the sort depth of a face becomes
+   `depth - (face.sortBias || 0)`. The `depth` passed to `shade` stays the true depth.
+2. src/models.js: every window face gets `sortBias: 6` (metres), so it is
+   always painted after its own wall.
+3. test/render3d.test.js: add a test with a large wall quad and a small quad
+   0.05 m in front of it, placed near the wall's far end, seen at an angle so
+   the small quad's centre is deeper than the wall's centre. Without
+   `sortBias` the small quad is hidden; with `sortBias: 6` its colour shows.
+4. test/models.test.js: every window face has `sortBias` 6.
+Then check `out/light-3.png`: both front windows of house0 and of house2 glow.
+
 - Tests use `node:test` and `node:assert/strict` only.
 - If test 2 cannot pass with the starting sites, move the houses closer to
   the cliff edge (smaller z) or to higher ground, within the limits. Report
