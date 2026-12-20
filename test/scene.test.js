@@ -1,19 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBuffer } from '../src/buffer.js';
-import { createCamera, horizonY } from '../src/camera.js';
-import { renderFrame, WIDTH, HEIGHT } from '../src/scene.js';
-import { duskAt, drawSky, SUN_DIR } from '../src/sky.js';
+import { project } from '../src/camera.js';
+import { cameraAt } from '../src/timeline.js';
+import { renderFrame, renderLayers, WIDTH, HEIGHT } from '../src/scene.js';
+import { windowCentres } from '../src/models.js';
 
-// The fixed camera scene.js uses; the test needs the horizon row.
-function sceneCamera() {
-  return createCamera({
-    pos: [0, 6, -600],
-    target: [30, 40, 0],
-    fov: 40,
-    width: WIDTH,
-    height: HEIGHT,
-  });
+// How many pixels differ (by any RGB byte) between two buffers.
+function differingPixels(a, b) {
+  let n = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    if (
+      a.data[i] !== b.data[i] ||
+      a.data[i + 1] !== b.data[i + 1] ||
+      a.data[i + 2] !== b.data[i + 2]
+    ) {
+      n++;
+    }
+  }
+  return n;
 }
 
 function meanBrightness(buf) {
@@ -24,47 +29,10 @@ function meanBrightness(buf) {
   return sum / (buf.width * buf.height);
 }
 
-function meanRow(buf, y) {
-  let sum = 0;
-  for (let x = 0; x < buf.width; x++) {
-    const i = (y * buf.width + x) * 4;
-    sum += buf.data[i] + buf.data[i + 1] + buf.data[i + 2];
-  }
-  return sum / buf.width;
-}
+// The windows whose normal faces -z: the two on each house's front wall.
+const FRONT_WINDOWS = windowCentres().filter((w) => w.normal[2] < -0.5);
 
-// The screen column of the sun for a camera.
-function sunColumn(cam) {
-  const [sx, sy, sz] = SUN_DIR;
-  const zc = sx * cam.forward[0] + sy * cam.forward[1] + sz * cam.forward[2];
-  return Math.floor(
-    WIDTH / 2 +
-      (cam.focal *
-        (sx * cam.right[0] + sy * cam.right[1] + sz * cam.right[2])) /
-        zc
-  );
-}
-
-// Star-like pixels in rows [0, limit): brighter than their row's median in
-// the blue channel.
-function starPixels(buf, limit) {
-  const { width, data } = buf;
-  const out = [];
-  for (let y = 0; y < limit; y++) {
-    const rowVals = [];
-    for (let x = 0; x < width; x++) {
-      rowVals.push(data[(y * width + x) * 4 + 2]);
-    }
-    rowVals.sort((a, b) => a - b);
-    const med = rowVals[width >> 1];
-    for (let x = 0; x < width; x++) {
-      if (data[(y * width + x) * 4 + 2] > med + 30) out.push([x, y]);
-    }
-  }
-  return out;
-}
-
-test('rendering frame 300 twice gives identical bytes', () => {
+test('frame 300 rendered twice gives identical bytes', () => {
   const a = createBuffer(WIDTH, HEIGHT);
   const b = createBuffer(WIDTH, HEIGHT);
   renderFrame(a, 300);
@@ -75,7 +43,27 @@ test('rendering frame 300 twice gives identical bytes', () => {
   );
 });
 
-test('frame 0 and frame 899 differ', () => {
+test('every alpha byte is 255 in frames 0 and 899', () => {
+  for (const frame of [0, 899]) {
+    const buf = createBuffer(WIDTH, HEIGHT);
+    renderFrame(buf, frame);
+    for (let i = 3; i < buf.data.length; i += 4) {
+      assert.equal(buf.data[i], 255, `alpha at frame ${frame}, byte ${i}`);
+    }
+  }
+});
+
+test('frames 0, 450 and 899 each render in under 900 ms', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  for (const frame of [0, 450, 899]) {
+    const started = performance.now();
+    renderFrame(buf, frame);
+    const elapsed = performance.now() - started;
+    assert.ok(elapsed < 900, `frame ${frame} took ${elapsed} ms`);
+  }
+});
+
+test('frames 0 and 899 differ', () => {
   const a = createBuffer(WIDTH, HEIGHT);
   const b = createBuffer(WIDTH, HEIGHT);
   renderFrame(a, 0);
@@ -86,105 +74,94 @@ test('frame 0 and frame 899 differ', () => {
   );
 });
 
-test('the average brightness of frame 899 is lower than frame 0', () => {
+test('models on vs off differ in more than 5000 pixels at frame 0', () => {
   const a = createBuffer(WIDTH, HEIGHT);
   const b = createBuffer(WIDTH, HEIGHT);
-  renderFrame(a, 0);
-  renderFrame(b, 899);
+  renderLayers(a, 0, { models: false, beam: false, post: false });
+  renderLayers(b, 0, { models: true, beam: false, post: false });
+  const n = differingPixels(a, b);
+  assert.ok(n > 5000, `only ${n} pixels differ at frame 0`);
+});
+
+test('models on vs off differ in more than 40000 pixels at frame 899', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 899, { models: false, beam: false, post: false });
+  renderLayers(b, 899, { models: true, beam: false, post: false });
+  const n = differingPixels(a, b);
+  assert.ok(n > 40000, `only ${n} pixels differ at frame 899`);
+});
+
+test('frame 100 (lamp off): beam on and off give identical bytes', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 100, { beam: true });
+  renderLayers(b, 100, { beam: false });
   assert.ok(
-    meanBrightness(b) < meanBrightness(a),
-    `frame 899 (${meanBrightness(b)}) not darker than frame 0 (${meanBrightness(a)})`
+    Buffer.from(a.data).equals(Buffer.from(b.data)),
+    'the beam step changed something at frame 100'
   );
 });
 
-test('in frame 0 the top row is darker than the row just above the horizon', () => {
-  const buf = createBuffer(WIDTH, HEIGHT);
-  renderFrame(buf, 0);
-  const horizonRow = Math.ceil(horizonY(sceneCamera()));
-  const top = meanRow(buf, 0);
-  const nearHorizon = meanRow(buf, horizonRow - 1);
+test('frame 899: the beam version is brighter and differs in 200000+ pixels', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 899, { beam: false });
+  renderLayers(b, 899, {});
+  const n = differingPixels(a, b);
+  assert.ok(n > 200000, `only ${n} pixels differ at frame 899`);
   assert.ok(
-    top < nearHorizon,
-    `top row ${top} not darker than row ${horizonRow - 1} (${nearHorizon})`
+    meanBrightness(b) > meanBrightness(a),
+    `beam version not brighter on average: ${meanBrightness(b)} vs ${meanBrightness(a)}`
   );
 });
 
-test('one frame renders in under 1000 ms and every alpha byte is 255', () => {
-  const buf = createBuffer(WIDTH, HEIGHT);
-  const started = performance.now();
-  renderFrame(buf, 300);
-  const elapsed = performance.now() - started;
-  assert.ok(elapsed < 1000, `frame took ${elapsed} ms`);
-  for (let i = 3; i < buf.data.length; i += 4) {
-    assert.equal(buf.data[i], 255);
+test('front window centres are warm at frame 899, dark at frame 100', () => {
+  assert.ok(FRONT_WINDOWS.length > 0, 'no front windows found');
+  for (const frame of [100, 899]) {
+    const buf = createBuffer(WIDTH, HEIGHT);
+    renderLayers(buf, frame, { beam: false, post: false });
+    const cam = cameraAt(frame, WIDTH, HEIGHT);
+    for (const w of FRONT_WINDOWS) {
+      const p = project(cam, w.pos);
+      assert.ok(p !== null, `window at ${JSON.stringify(w.pos)} is behind the camera`);
+      const x = Math.round(p.x);
+      const y = Math.round(p.y);
+      assert.ok(
+        x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT,
+        `window projects outside the frame at frame ${frame}`
+      );
+      const i = (y * WIDTH + x) * 4;
+      const r = buf.data[i];
+      const b = buf.data[i + 2];
+      if (frame === 899) {
+        assert.ok(r > 150, `window at (${x}, ${y}) is not warm: r = ${r}`);
+        assert.ok(r > b + 40, `window at (${x}, ${y}) is not warm: r = ${r}, b = ${b}`);
+      } else {
+        assert.ok(r < 110, `window at (${x}, ${y}) is not dark: r = ${r}`);
+      }
+    }
   }
 });
 
-test('frame 0: 15 degrees above the sun the sky is not blown out', () => {
-  const buf = createBuffer(WIDTH, HEIGHT);
-  renderFrame(buf, 0);
-  const cam = sceneCamera();
-  const horizonRow = Math.ceil(horizonY(cam));
-  const row = horizonRow - 265; // 989 * tan(15 deg) above the horizon row
-  const col = sunColumn(cam);
-  const i = (row * WIDTH + col) * 4;
+test('post never makes the centre pixel darker than no post', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 899, { post: false });
+  renderLayers(b, 899, { post: true });
+  const i = (360 * WIDTH + 640) * 4; // the centre pixel
   for (let c = 0; c < 3; c++) {
     assert.ok(
-      buf.data[i + c] < 235,
-      `channel ${c} at (${col}, ${row}) is ${buf.data[i + c]}, expected < 235`
+      b.data[i + c] >= a.data[i + c],
+      `centre channel ${c} got darker with post: ${a.data[i + c]} -> ${b.data[i + c]}`
     );
   }
 });
 
-test('frame 0: the brightest sky pixel is within 40 rows of the horizon', () => {
-  const buf = createBuffer(WIDTH, HEIGHT);
-  renderFrame(buf, 0);
-  const horizonRow = Math.ceil(horizonY(sceneCamera()));
-  let best = -1;
-  let bestY = 0;
-  for (let y = 0; y < horizonRow; y++) {
-    for (let x = 0; x < WIDTH; x++) {
-      const i = (y * WIDTH + x) * 4;
-      const v = buf.data[i] + buf.data[i + 1] + buf.data[i + 2];
-      if (v > best) {
-        best = v;
-        bestY = y;
-      }
-    }
+test('a 320x180 buffer renders without throwing', () => {
+  const buf = createBuffer(320, 180);
+  renderFrame(buf, 300);
+  for (let i = 3; i < buf.data.length; i += 4) {
+    assert.equal(buf.data[i], 255);
   }
-  assert.ok(
-    horizonRow - bestY <= 40,
-    `brightest sky pixel at row ${bestY}, ${horizonRow - bestY} rows above the horizon`
-  );
-});
-
-test('frame 899 shows between 100 and 400 stars', () => {
-  const buf = createBuffer(WIDTH, HEIGHT);
-  renderFrame(buf, 899);
-  const horizonRow = Math.ceil(horizonY(sceneCamera()));
-  const count = starPixels(buf, horizonRow).length;
-  assert.ok(count >= 100 && count <= 400, `${count} stars visible`);
-});
-
-test('turning the camera target by a few metres moves the stars', () => {
-  const dusk = duskAt(899);
-  const horizonRow = Math.ceil(horizonY(sceneCamera()));
-  const bufA = createBuffer(WIDTH, HEIGHT);
-  const bufB = createBuffer(WIDTH, HEIGHT);
-  drawSky(bufA, sceneCamera(), dusk);
-  drawSky(
-    bufB,
-    createCamera({
-      pos: [0, 6, -600],
-      target: [33, 40, 0], // a few metres further right
-      fov: 40,
-      width: WIDTH,
-      height: HEIGHT,
-    }),
-    dusk
-  );
-  const starsA = starPixels(bufA, horizonRow);
-  const starsB = starPixels(bufB, horizonRow);
-  assert.ok(starsA.length > 0 && starsB.length > 0, 'no stars found to compare');
-  assert.notDeepEqual(starsA, starsB, 'stars did not move with the camera');
 });
