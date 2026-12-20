@@ -18,9 +18,18 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.mp4': 'video/mp4',
 };
+
+// The content type for a file extension, the dot included; the case does not
+// matter. An extension this server knows nothing about gets the generic
+// binary type.
+export function contentType(ext) {
+  return TYPES[ext.toLowerCase()] ?? 'application/octet-stream';
+}
 
 const server = createServer(async (req, res) => {
   let pathname;
@@ -43,8 +52,7 @@ const server = createServer(async (req, res) => {
 
   try {
     const data = await readFile(file);
-    const type =
-      TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+    const type = contentType(path.extname(file));
     res.writeHead(200, { 'content-type': type });
     res.end(data);
   } catch {
@@ -53,6 +61,9 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(port, () => {
-  console.log(`serving ${root} at http://localhost:${port}/`);
-});
+// Running this file is what starts the server; importing it starts nothing.
+if (typeof process.argv[1] === 'string' && process.argv[1].endsWith('serve.js')) {
+  server.listen(port, () => {
+    console.log(`serving ${root} at http://localhost:${port}/`);
+  });
+}
