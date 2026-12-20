@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-018: Tame the flare at the end of the film
 
