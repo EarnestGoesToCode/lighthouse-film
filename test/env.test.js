@@ -167,6 +167,22 @@ test('flare: the lamp glow weights soften and widen with facing', () => {
   );
 });
 
+// --- T-018: the tame flare ---
+
+test('flare: the exact weights at facing 0 and facing 1', () => {
+  const env = envAt(0);
+  assert.deepEqual(
+    env.flare(0),
+    { coreWeight: 1, haloWeight: 0.35 },
+    'flare(0)'
+  );
+  assert.deepEqual(
+    env.flare(1),
+    { coreWeight: 0.55, haloWeight: 0.9 },
+    'flare(1)'
+  );
+});
+
 // --- T-017: the beam's light on the water ---
 
 test('glint.dir is the same array as beam.dir', () => {
