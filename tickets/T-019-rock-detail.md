@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-019: Rock detail on the cliff face
 
