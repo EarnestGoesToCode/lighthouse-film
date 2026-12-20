@@ -15,6 +15,7 @@ import {
   HOUSE_SITES,
   houses,
   windowCentres,
+  occluders,
   allModels,
 } from '../src/models.js';
 
@@ -234,4 +235,29 @@ test('windowCentres() lists every window 0.05 m proud of its wall', () => {
     }
   }
   assert.deepEqual(counts, { house0: 3, house1: 3, house2: 3 });
+});
+
+// --- T-012: ground tags and shadow casters ---
+
+test('every headland face is tagged ground and no other face is', () => {
+  for (const f of headland()) {
+    assert.equal(f.ground, true, 'a headland face is missing ground: true');
+  }
+  for (const f of lighthouse()) {
+    assert.ok(f.ground === undefined, 'a lighthouse face must not be ground');
+  }
+  for (const f of houses()) {
+    assert.ok(f.ground === undefined, 'a house face must not be ground');
+  }
+});
+
+test('occluders() lists the lighthouse and each house', () => {
+  const occ = occluders();
+  assert.equal(occ.length, 4);
+  assert.deepEqual(occ[0].pos, [LIGHTHOUSE_POS[0], LIGHTHOUSE_POS[2]]);
+  assert.equal(occ[0].radius, 4.5);
+  for (let i = 0; i < HOUSE_SITES.length; i++) {
+    assert.deepEqual(occ[i + 1].pos, HOUSE_SITES[i], `occluder ${i + 1}`);
+    assert.equal(occ[i + 1].radius, 6);
+  }
 });

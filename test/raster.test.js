@@ -94,3 +94,62 @@ test('alpha 1 writes the colour exactly; alpha below 1 blends', () => {
     assert.deepEqual([...buf.data.subarray(i, i + 4)], [100, 50, 25, 255]);
   }
 });
+
+// --- T-012: the ids map ---
+
+test('fillPolygon with ids writes the id on exactly the pixels it colours', () => {
+  const buf = createBuffer(12, 12);
+  clear(buf, 0, 0, 0);
+  const ids = new Uint16Array(12 * 12);
+  fillPolygon(buf, [[0, 0], [10, 0], [10, 10], [0, 10]], [200, 100, 50], 1, ids, 7);
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 12; x++) {
+      const i = y * 12 + x;
+      const inside = x < 10 && y < 10;
+      if (inside) {
+        assert.equal(ids[i], 7, `pixel ${i} should hold id 7`);
+        assert.deepEqual([...buf.data.subarray(i * 4, i * 4 + 4)], [200, 100, 50, 255]);
+      } else {
+        assert.equal(ids[i], 0, `pixel ${i} outside the polygon must keep id 0`);
+        assert.deepEqual([...buf.data.subarray(i * 4, i * 4 + 4)], [0, 0, 0, 255]);
+      }
+    }
+  }
+});
+
+test('fillPolygon with ids and alpha blends the colour and still writes the id', () => {
+  const buf = createBuffer(8, 8);
+  clear(buf, 0, 0, 0);
+  const ids = new Uint16Array(8 * 8);
+  fillPolygon(buf, [[2, 2], [6, 2], [6, 6], [2, 6]], [100, 100, 100], 0.5, ids, 3);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const i = y * 8 + x;
+      const inside = x >= 2 && x < 6 && y >= 2 && y < 6;
+      assert.equal(ids[i], inside ? 3 : 0, `pixel ${i}`);
+      if (inside) {
+        assert.deepEqual([...buf.data.subarray(i * 4, i * 4 + 4)], [50, 50, 50, 255]);
+      }
+    }
+  }
+});
+
+test('fillPolygon without ids behaves as before: the same picture, no ids touched', () => {
+  const pts = [[1, 1], [11, 1], [11, 11], [1, 11]];
+  // Old call shape (four arguments) still fills the same pixels.
+  const bufA = createBuffer(12, 12);
+  clear(bufA, 0, 0, 0);
+  fillPolygon(bufA, pts, [10, 200, 30]);
+  // The same polygon with ids gives an identical picture.
+  const bufB = createBuffer(12, 12);
+  clear(bufB, 0, 0, 0);
+  const ids = new Uint16Array(12 * 12);
+  fillPolygon(bufB, pts, [10, 200, 30], 1, ids, 5);
+  assert.deepEqual([...bufA.data], [...bufB.data]);
+  assert.equal(changedPixels(bufA), changedPixels(bufB));
+  // A second fill overwrites the ids of the pixels it colours.
+  const ids2 = new Uint16Array(12 * 12);
+  fillPolygon(bufB, [[5, 5], [9, 5], [9, 9], [5, 9]], [10, 200, 30], 1, ids2, 9);
+  assert.equal(ids2[6 * 12 + 6], 9, 'the overlap holds the newer id');
+  assert.equal(ids2[2 * 12 + 2], 0, 'pixels the second fill does not colour keep 0');
+});
