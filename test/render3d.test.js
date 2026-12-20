@@ -171,3 +171,51 @@ test('sortBias paints a small face after the wall it sits on', () => {
   // With sortBias: 6 the small quad is painted after the wall and shows.
   assert.deepEqual(getPixel(buf2, Math.round(ps.x), Math.round(ps.y)), [40, 200, 40, 255]);
 });
+
+// --- T-012: the ids map ---
+
+test('drawFaces with ids tags every pixel with the index of its face + 1', () => {
+  const cam = makeCam();
+  const near = quadAt(10, 5, [255, 0, 0]); // faces array index 0
+  const far = quadAt(20, 20, [0, 0, 255]); // faces array index 1
+
+  // With ids.
+  const bufA = createBuffer(64, 64);
+  clear(bufA, 0, 0, 0);
+  const ids = new Uint16Array(64 * 64);
+  const drawn = drawFaces(bufA, cam, [near, far], null, ids);
+  assert.equal(drawn, 2);
+  // Without ids: the picture must be identical.
+  const bufB = createBuffer(64, 64);
+  clear(bufB, 0, 0, 0);
+  drawFaces(bufB, cam, [near, far]);
+  assert.deepEqual([...bufA.data], [...bufB.data]);
+
+  // The near face (index 0) covers [16,48) x [16,48): those hold 1.
+  for (let y = 16; y < 48; y++) {
+    for (let x = 16; x < 48; x++) {
+      assert.equal(ids[y * 64 + x], 1, `pixel ${x},${y}`);
+    }
+  }
+  // The far face shows elsewhere on screen and holds 2.
+  assert.equal(ids[0], 2, 'top-left corner shows the far face');
+  assert.equal(ids[63], 2);
+  assert.equal(ids[63 * 64], 2);
+  // Just outside the near face the far face still shows.
+  assert.equal(ids[15 * 64 + 32], 2);
+  assert.equal(ids[48 * 64 + 32], 2);
+});
+
+test('drawFaces with ids leaves empty pixels at 0', () => {
+  const cam = makeCam();
+  const near = quadAt(10, 5, [255, 0, 0]);
+  const buf = createBuffer(64, 64);
+  clear(buf, 0, 0, 0);
+  const ids = new Uint16Array(64 * 64);
+  drawFaces(buf, cam, [near], null, ids);
+  // Inside the quad: 1. Outside it: nothing is drawn, so 0.
+  assert.equal(ids[32 * 64 + 32], 1);
+  assert.equal(ids[0], 0);
+  assert.equal(ids[63 * 64 + 63], 0);
+  assert.equal(ids[15 * 64 + 32], 0);
+});

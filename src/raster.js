@@ -11,7 +11,9 @@
 // With alpha 1 the colour is written straight into buf.data; otherwise it is
 // blended over the existing pixel. Points far off-screen are clipped to the
 // buffer: no throwing, no looping over off-screen rows or columns.
-export function fillPolygon(buf, pts, colour, alpha = 1) {
+// When `ids` is given (a Uint16Array of buf.width * buf.height), every pixel
+// that is filled also gets ids[py * width + px] = id.
+export function fillPolygon(buf, pts, colour, alpha = 1, ids = null, id = 0) {
   const n = pts.length;
   if (n < 3) return;
 
@@ -34,6 +36,7 @@ export function fillPolygon(buf, pts, colour, alpha = 1) {
   const b = colour[2];
   const blend = alpha < 1;
   const inv = blend ? 1 - alpha : 0;
+  const useIds = ids !== null;
 
   const xs = new Float64Array(n);
 
@@ -78,6 +81,7 @@ export function fillPolygon(buf, pts, colour, alpha = 1) {
           d[i + 2] = b;
         }
         d[i + 3] = 255;
+        if (useIds) ids[py * width + px] = id;
       }
     }
   }

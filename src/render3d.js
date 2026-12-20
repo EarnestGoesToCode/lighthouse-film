@@ -34,10 +34,14 @@ function clipNear(pts, near) {
 // not dropped. Remaining faces are sorted by the camera depth of their
 // centre, far first, and filled with fillPolygon. `shade`, when given, is
 // called as shade(face, normal, centre, depth) and must return [r, g, b].
-// Returns the number of faces drawn.
-export function drawFaces(buf, cam, faces, shade = null) {
+// When `ids` is given (a Uint16Array of buf.width * buf.height), each face
+// is filled with id = its index in the faces array + 1, so afterwards ids
+// holds, per pixel, the face seen there (0 = none); the caller clears ids
+// before the call. Returns the number of faces drawn.
+export function drawFaces(buf, cam, faces, shade = null, ids = null) {
   const items = [];
-  for (const face of faces) {
+  for (let fi = 0; fi < faces.length; fi++) {
+    const face = faces[fi];
     const normal = faceNormal(face);
     const centre = faceCentre(face);
     // Skip faces that point away from the camera.
@@ -47,7 +51,7 @@ export function drawFaces(buf, cam, faces, shade = null) {
     const clipped = clipNear(camPts, cam.near);
     if (clipped.length < 3) continue;
     const depth = worldToCamera(cam, centre)[2];
-    items.push({ face, normal, centre, clipped, depth });
+    items.push({ face, fi, normal, centre, clipped, depth });
   }
 
   // Painter's algorithm: farthest first. A face may carry a sortBias
@@ -65,7 +69,11 @@ export function drawFaces(buf, cam, faces, shade = null) {
     const colour = shade
       ? shade(item.face, item.normal, item.centre, item.depth)
       : item.face.colour;
-    fillPolygon(buf, pts, colour);
+    if (ids !== null) {
+      fillPolygon(buf, pts, colour, 1, ids, item.fi + 1);
+    } else {
+      fillPolygon(buf, pts, colour);
+    }
   }
   return items.length;
 }

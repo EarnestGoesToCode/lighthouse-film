@@ -112,6 +112,7 @@ export function headland() {
         faces.push({
           pts: tri,
           colour: [base[0] * k, base[1] * k, base[2] * k],
+          ground: true,
         });
       }
     }
@@ -283,6 +284,15 @@ export function windowCentres() {
   return houses()
     .filter((f) => f.light !== undefined)
     .map((f) => ({ light: f.light, pos: faceCentre(f), normal: faceNormal(f) }));
+}
+
+// The soft shadow casters on the ground: the lighthouse and each house.
+// pos is the horizontal centre [x, z]; radius in metres.
+export function occluders() {
+  return [
+    { pos: [LIGHTHOUSE_POS[0], LIGHTHOUSE_POS[2]], radius: 4.5 },
+    ...HOUSE_SITES.map(([x, z]) => ({ pos: [x, z], radius: 6 })),
+  ];
 }
 
 // Everything, in draw order: headland, lighthouse, houses.
