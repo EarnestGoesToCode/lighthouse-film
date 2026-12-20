@@ -31,7 +31,7 @@ function flare(facing) {
 }
 
 // envAt(frame) -> all per-frame settings in one object:
-// { dusk, t, lights, beam, sea, shade, ground, flare }.
+// { dusk, t, lights, beam, sea, shade, ground, glint, flare }.
 //   sea:  for drawSea — sky(elevation), deep water, horizon haze, the sun.
 //   shade: for makeShade — the hemisphere, the sun, the haze and the point
 //   lights: the lamp plus one light in front of every window that is on.
@@ -39,6 +39,10 @@ function flare(facing) {
 //   the long-shadow direction and strength (the long shadows fade out as
 //   the sun sets) and the light pools: one point per lit window, the same
 //   entries shade.points uses, and not the lamp.
+//   glint: for drawSeaGlint — the options for the beam's light on the water,
+//   minus the lamp (scene.js adds that). dir is the very array beam.dir
+//   holds and strength is 0.85 * beam.strength, so the water lights up
+//   exactly when the beam does.
 //   flare: a function facing -> { coreWeight, haloWeight } for drawGlow.
 export function envAt(frame) {
   const dusk = duskAt(frame);
@@ -82,11 +86,14 @@ export function envAt(frame) {
   const shadowDir = normalize2(-sunDir[0], -sunDir[2]);
   const shadowStrength = 0.5 * clamp(1 - dusk / 0.5, 0, 1);
 
+  // The beam, once: glint.dir is the very same array, not a copy.
+  const beam = beamAt(frame);
+
   return {
     dusk,
     t: timeAt(frame),
     lights,
-    beam: beamAt(frame),
+    beam,
     sea: {
       sky: (e) => skyColor(dusk, Math.pow(e, 0.7)),
       deep: mixColor([14, 30, 44], [4, 8, 14], dusk),
@@ -113,6 +120,18 @@ export function envAt(frame) {
       shadowDir,
       shadowStrength,
       points: windowPoints,
+    },
+    // The beam's light on the water: the options for drawSeaGlint minus the
+    // lamp. dir is the same vector beam.dir holds, and strength follows the
+    // beam, so the water lights up exactly when the beam does.
+    glint: {
+      dir: beam.dir,
+      strength: 0.85 * beam.strength,
+      spread: 0.06,
+      colour: [255, 236, 180],
+      reach: 400,
+      sharpness: 60,
+      sheen: 0.25,
     },
     flare,
   };

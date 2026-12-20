@@ -6,6 +6,7 @@ import { envAt } from './env.js';
 import { drawSky, sunGlow, sunDirAt } from './sky.js';
 import { horizonY } from './camera.js';
 import { drawSea } from './sea.js';
+import { drawSeaGlint } from './seaglint.js';
 import { allModels, windowCentres, LAMP_POS } from './models.js';
 import { drawFaces } from './render3d.js';
 import { drawGroundFx, sceneDepth } from './groundfx.js';
@@ -93,7 +94,14 @@ export function renderLayers(buf, frame, opts = {}) {
   drawSea(buf, cam, env.t, env.sea);
   if (env.dusk < 0.6) drawSunSeam(buf, cam, env.dusk);
 
-  // 4. The models, antialiased in a 2x layer and composited on top. The
+  // 4. The beam's light on the water: where the beam cone meets the sea a
+  //    soft pool of light with sparkle on the wave slopes inside it. It is
+  //    part of the beam, so it runs only when the beam is not switched off.
+  if (beam !== false) {
+    drawSeaGlint(buf, cam, env.t, { lamp: LAMP_POS, ...env.glint });
+  }
+
+  // 5. The models, antialiased in a 2x layer and composited on top. The
   //    ground fx run on the layer with the ids, so they are antialiased
   //    with everything else; the scene depth then hides the beam behind
   //    the land.
@@ -117,7 +125,7 @@ export function renderLayers(buf, frame, opts = {}) {
     depthOpts.height = lh;
   }
 
-  // 5. The beam, the lamp glow and the window glows.
+  // 6. The beam, the lamp glow and the window glows.
   if (beam) {
     const beamOpts = {
       lamp: LAMP_POS,
@@ -145,7 +153,7 @@ export function renderLayers(buf, frame, opts = {}) {
     }
   }
 
-  // 6. Bloom and vignette.
+  // 7. Bloom and vignette.
   if (post) {
     bloom(buf, { threshold: 200, radius: 24, amount: 0.5 });
     vignette(buf, 0.25);
