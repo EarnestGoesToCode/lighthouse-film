@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-005: Sea with rolling waves, reflections and highlights
 
