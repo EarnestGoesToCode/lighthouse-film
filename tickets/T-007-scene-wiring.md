@@ -1,8 +1,7 @@
-Status: open
+Status: in progress (qwen-2)
 
 # T-007: Wire the whole scene together
 
-Blocked until T-008 (src/beam.js) and T-011 (src/post.js) are merged.
 
 ## Goal
 `renderFrame(buf, frame)` draws the real film frame: sky, the real sea, the
