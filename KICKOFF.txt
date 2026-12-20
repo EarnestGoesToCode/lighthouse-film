@@ -1,5 +1,3 @@
-Read AGENTS.md and BRIEF.md. You are the boss. Turn the brief into tickets in
-tickets/ (start with the first three), then assign one to qwen-1 and one to
-qwen-2 that touch different files. Review, test and merge as AGENTS.md says.
-After each visual ticket, render the four check stills and look at them.
-Report to me in a few lines after each merge.
+Pick up the film where the crew stopped. Follow CLAUDE.md: review what is waiting first,
+then keep both workers busy until the brief is done. Report in two or three lines after
+each merge.

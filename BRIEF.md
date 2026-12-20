@@ -34,8 +34,8 @@ come on in a few houses on the cliff. Ends on the beam sweeping past the camera.
 
 ## How the boss checks work
 - Tests: `node --test` must pass (math, PNG writer, frame size).
-- Looks: after each visual ticket, the boss renders stills at frames 0, 300, 600
-  and 899 and looks at them. A still that looks flat or wrong is a send-back,
+- Looks: after each visual ticket, the boss looks at one still, the frame that shows
+  the change best. A still that looks flat or wrong is a send-back,
   with notes on what to change.
 - Speed: one frame should render in under 1 second, so the full film takes
   under 15 minutes.

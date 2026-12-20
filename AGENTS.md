@@ -1,7 +1,7 @@
 # Crew rules
 
-This project is built by a crew: one boss (Claude) and two workers (qwen-1, qwen-2,
-local Qwen4 on Ollama). The boss plans and judges; the workers write all code.
+This project is built by a crew: one boss (Claude Code, on a Claude subscription)
+and two workers (qwen-1, qwen-2, local Qwen4 on Ollama, started by crew/dispatch.mjs). The boss plans and judges; the workers write all code.
 
 ## Roles
 - **boss**: writes tickets, assigns them, runs tests, reviews diffs, merges into main.
@@ -12,7 +12,8 @@ local Qwen4 on Ollama). The boss plans and judges; the workers write all code.
 ## Rules
 1. **Tickets are files.** Every piece of work is a ticket in tickets/, from TEMPLATE.md.
 2. **No shared files at once.** Two open tickets never list the same file.
-3. **Tests, not claims.** A ticket is done only when the boss has run its test and seen it pass.
+3. **Tests, not claims.** A ticket is done only when its test has been run by the boss
+   or by crew/dispatch.mjs, not just by the worker, and passed.
 4. **Boss merges.** Only the boss merges a worker branch into main, after reading the diff.
 5. **Send back, with notes.** A failed review goes back to the same worker with short,
    specific notes. After three send-backs, the boss asks the human.

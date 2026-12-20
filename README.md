@@ -1,15 +1,16 @@
-# Crew starter
+# Lighthouse film crew
 
-A Claude boss and two local Qwen4 workers in OpenCode. See AGENTS.md for the rules.
+Claude Code is the boss, on your Claude subscription. Two local Qwen4 workers write the
+code for free. No API key is used anywhere. CLAUDE.md has the boss rules.
 
-## Set up on the Mac Mini
-1. Copy this folder into ~/Desktop/Programming under the pilot's name.
-2. In Terminal, from that folder: `sh setup.sh` (git repo + one worktree per worker).
-3. Ollama needs two slots for both workers to run at once: set `OLLAMA_NUM_PARALLEL=2`
-   for the Homebrew service, keeping `OLLAMA_KV_CACHE_TYPE=q8_0`, then restart it.
-4. In OpenCode, add your Anthropic API key under providers, then open this folder.
-   The boss is the default agent.
-5. Set the real test command in test.sh once the pilot's language is picked.
-6. Tell the boss the goal. It writes tickets and hands them to qwen-1 and qwen-2.
+## Resume
+- **Claude desktop app:** Code tab, open this folder, paste the text of KICKOFF.txt.
+- **Terminal:** run `claude auth login --claudeai` once, then `./boss.sh "$(cat KICKOFF.txt)"`.
 
-Close Firefox and any virtual machines before a run: memory is tight with them open.
+Ollama must be running. Close Firefox and virtual machines first: memory is tight.
+
+## Parts
+- `crew/dispatch.mjs` hands one ticket to a worker, checks the result, prints a short report.
+- `crew/still.sh` makes one small still for review.
+- `crew/config/` allows workers only the local Ollama models.
+- `.crew/` (not in git) holds worker logs.
