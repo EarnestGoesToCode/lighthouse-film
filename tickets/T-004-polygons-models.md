@@ -149,6 +149,17 @@ red/green/grey stripes. Fix in `heightAt` and `headland()`:
 Keep `heightAt(30, 0)` between 18 and 32 and the other test limits. Re-run
 `./test.sh` and `node tools/preview.js`.
 
+### Send-back 2 (only src/models.js and test/models.test.js change)
+Cliff, coastline and colours are now right. One defect left: bright green
+grass triangles sit at the foot of the cliff at the waterline (flat triangles
+where the mask is just above 0). In `headland()`:
+1. Grass only when `normal[1] > 0.85` AND the triangle's mean height is above
+   8 m. Everything else is rock.
+2. Triangles whose mean height is below 3 m are wet rock: the rock colour
+   times 0.7 (before the per-triangle brightness factor).
+3. Add a test: no headland face with mean height below 8 m has a colour where
+   green is the largest channel.
+
 - Tests use `node:test` and `node:assert/strict` only.
 - Look at your own preview PNGs before reporting, if you can.
 - Do not touch any file not listed above (not src/scene.js). Ask in your
