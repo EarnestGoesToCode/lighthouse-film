@@ -129,6 +129,26 @@ node tools/preview.js
 ```
 
 ## Notes from the boss
+### Send-back 1 (raster, mesh, render3d, lighthouse and houses are accepted; only src/models.js and test/models.test.js change)
+Looked at the three previews. The headland does not read as a cliff: it is a
+30 degree ramp (24 m rise over 40 m) with a ruler-straight edge, painted in
+red/green/grey stripes. Fix in `heightAt` and `headland()`:
+1. Steep cliff. Use 10 m cells (64 x 24) and make the rise happen within about
+   12 m: `front = smoothstep(-66, -54, zz)`, `land = smoothstep(-108, -94, xx)`.
+   The face limit in the test becomes 4000.
+2. Irregular coastline. Warp the inputs before the masks so the cliff line
+   wanders about +-12 m with coves and buttresses:
+   `zz = z + 24 * (valueNoise(x / 45, 3.7) - 0.5)`, `xx = x + 24 * (valueNoise(9.1, z / 45) - 0.5)`.
+3. Rougher rock. Add a second, finer bump (period about 25 m, +-1.5 m) on top
+   of the existing one, scaled by `mask` so the sea stays exactly 0.
+4. Colour. Do not vary the three channels separately (that gave the patchwork).
+   Use ONE brightness factor per triangle: `base * (0.92 + 0.16 * hash)`, with a
+   different hash for the two triangles of a cell. Rock is one grey-brown hue.
+5. Sink the lighthouse tower base and the house boxes 1 m into the ground so no
+   gap shows on bumpy ground (`LIGHTHOUSE_POS` and `LAMP_POS` stay as specified).
+Keep `heightAt(30, 0)` between 18 and 32 and the other test limits. Re-run
+`./test.sh` and `node tools/preview.js`.
+
 - Tests use `node:test` and `node:assert/strict` only.
 - Look at your own preview PNGs before reporting, if you can.
 - Do not touch any file not listed above (not src/scene.js). Ask in your
