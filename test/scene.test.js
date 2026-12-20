@@ -4,6 +4,7 @@ import { createBuffer } from '../src/buffer.js';
 import { project, horizonY } from '../src/camera.js';
 import { cameraAt } from '../src/timeline.js';
 import { renderFrame, renderLayers, WIDTH, HEIGHT } from '../src/scene.js';
+import { drawSky, duskAt } from '../src/sky.js';
 import { windowCentres, LAMP_POS, LIGHTHOUSE_POS, heightAt } from '../src/models.js';
 
 // How many pixels differ (by any RGB byte) between two buffers.
@@ -184,13 +185,15 @@ test('frame 0 with models:false is byte-identical to before this ticket', () => 
   // strength is 0 so facing is 0 and flare(0) is the drawGlow default,
   // and with models off there is no ground pass, no ids and no depth.
   // T-018 moved this hash anyway: the bloom numbers (threshold 215,
-  // amount 0.42) are global and the sky at frame 0 is bright. The hash
-  // below was re-measured on this branch after that change.
+  // amount 0.42) are global and the sky at frame 0 is bright. T-024 moved
+  // it again: the clouds are part of the sky and are drawn on every path,
+  // models:false included. The hash below was re-measured on this branch
+  // after T-024 and is stable across two renders.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 0, { models: false });
   assert.equal(
     bytesHash(buf.data),
-    0x17d33836,
+    0xf34622dd,
     'the models:false path changed'
   );
 });
@@ -229,14 +232,15 @@ test('frame 895 with beam:false is byte-identical to before this ticket', () => 
   // amount 0.42) are global, so they move this frame too. T-020 moved it
   // again: the surf runs inside the models pass, and this frame draws the
   // models. T-022 moved it again: the rock pass runs inside the models
-  // pass too. T-023 moved it again: the rock detail fades with distance
-  // and the bands no longer line up. The hash below was re-measured on
-  // this branch after T-023.
+  // pass too. T-024 moved it again: the clouds are part of the sky and
+  // are drawn on every path, beam:false included. The hash below was
+  // re-measured on this branch after T-024 and is stable across two
+  // renders.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 895, { beam: false });
   assert.equal(
     bytesHash(buf.data),
-    0x4002ffa0,
+    0x22a2fdaf,
     'the beam:false path changed'
   );
 });
@@ -379,25 +383,27 @@ test('frame 300 (the beam points away) is pinned by its bytes', () => {
   // post-change frame, so the regression guard still guards. T-020 moved
   // it again: the surf runs inside the models pass and draws on this frame.
   // T-022 moved it again: the rock pass runs inside the models pass and
-  // draws on this frame too. T-023 moved it again: the rock detail fades
-  // with distance and the bands no longer line up. The hash below was
-  // re-measured on this branch after T-023.
+  // draws on this frame too. T-024 moved it again: the clouds are part of
+  // the sky and are drawn on every path. The hash below was re-measured on
+  // this branch after T-024 and is stable across two renders.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderFrame(buf, 300);
-  assert.equal(bytesHash(buf.data), 0x37a144, 'frame 300 changed');
+  assert.equal(bytesHash(buf.data), 0x0127a36b, 'frame 300 changed');
 });
 
 // --- T-020: the surf in the frame ---
 
 test('frame 700 with models:false is byte-identical to before this change', () => {
   // The surf runs only inside the models pass, so switching the models off
-  // must not move a byte. The hash below was measured on this branch before
-  // the surf was wired in, and is unchanged by it.
+  // must not move a byte. T-024 moved this hash: the clouds are part of
+  // the sky and are drawn on every path, models:false included. The hash
+  // below was re-measured on this branch after T-024 and is stable across
+  // two renders.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 700, { models: false });
   assert.equal(
     bytesHash(buf.data),
-    0x54378fca,
+    0xed6c1a0b,
     'the models:false path changed'
   );
 });
@@ -458,13 +464,15 @@ test('frame 200 at 1280x720 renders in under 1 second', () => {
 
 test('frame 300 with models:false is byte-identical to before this change', () => {
   // The rock pass runs only inside the models pass, so switching the models
-  // off must not move a byte. The hash below was measured on this branch
-  // before the rock was wired in and re-measured after it: identical.
+  // off must not move a byte. T-024 moved this hash: the clouds are part of
+  // the sky and are drawn on every path, models:false included. The hash
+  // below was re-measured on this branch after T-024 and is stable across
+  // two renders.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 300, { models: false });
   assert.equal(
     bytesHash(buf.data),
-    0x7f1a4aac,
+    0xe8c0a73e,
     'the models:false path changed'
   );
 });
@@ -530,4 +538,53 @@ test('frame 300 at 1280x720 renders in under 1 second', () => {
   renderLayers(buf, 300);
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 1000, `frame 300 took ${elapsed} ms`);
+});
+
+// --- T-024: the clouds in the frame ---
+
+test('frame 60: the sky carries clouds the pre-change frame did not have', () => {
+  // The clouds are the only new pass and they are part of the sky, so a
+  // sky row well above the horizon differs from the same frame drawn with
+  // drawSky alone, which is what the frame looked like before this ticket.
+  const cam = cameraAt(60, WIDTH, HEIGHT);
+  const withClouds = createBuffer(WIDTH, HEIGHT);
+  renderLayers(withClouds, 60, { models: false, beam: false, post: false });
+  const skyOnly = createBuffer(WIDTH, HEIGHT);
+  drawSky(skyOnly, cam, duskAt(60));
+  const row = Math.ceil(horizonY(cam)) - 60; // well above the horizon
+  assert.ok(row >= 0, `the probe row ${row} is off the top of the frame`);
+  let n = 0;
+  for (let x = 0; x < WIDTH; x++) {
+    const i = (row * WIDTH + x) * 4;
+    if (
+      withClouds.data[i] !== skyOnly.data[i] ||
+      withClouds.data[i + 1] !== skyOnly.data[i + 1] ||
+      withClouds.data[i + 2] !== skyOnly.data[i + 2]
+    ) {
+      n++;
+    }
+  }
+  assert.ok(
+    n > 0,
+    `no cloud pixel in the sky row ${row} at frame 60: the clouds are not in the frame`
+  );
+});
+
+test('frame 60 rendered twice with renderLayers gives identical bytes', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 60);
+  renderLayers(b, 60);
+  assert.ok(
+    Buffer.from(a.data).equals(Buffer.from(b.data)),
+    'frame 60 differs between two runs'
+  );
+});
+
+test('frame 60 at 1280x720 renders in under 1 second', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  const started = performance.now();
+  renderLayers(buf, 60);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 1000, `frame 60 took ${elapsed} ms`);
 });
