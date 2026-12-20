@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-027: The full render reports its progress
 
