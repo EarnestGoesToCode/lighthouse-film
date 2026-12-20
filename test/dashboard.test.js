@@ -65,3 +65,9 @@ test('dashboard.html loads nothing off the machine', () => {
     assert.ok(html.includes(ref), `dashboard.html does not reference ${ref}`);
   }
 });
+
+test('dashboard.html calls the lead role director, not boss', () => {
+  const html = readFileSync(path.join(root, 'dashboard.html'), 'utf8');
+  assert.ok(html.includes('director'), 'dashboard.html does not reference director');
+  assert.ok(!/boss/i.test(html), 'dashboard.html still references boss');
+});
