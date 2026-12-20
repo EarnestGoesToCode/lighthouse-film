@@ -226,13 +226,14 @@ test('nothing leaks between frames: 450 then 700 matches 700 alone', async () =>
 test('frame 895 with beam:false is byte-identical to before this ticket', () => {
   // The glint is part of the beam: switching the beam off must not change
   // a byte. T-018 moved this hash: the bloom numbers (threshold 215,
-  // amount 0.42) are global, so they move this frame too. The hash below
-  // was re-measured on this branch after that change.
+  // amount 0.42) are global, so they move this frame too. T-020 moved it
+  // again: the surf runs inside the models pass, and this frame draws the
+  // models. The hash below was re-measured on this branch after T-020.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 895, { beam: false });
   assert.equal(
     bytesHash(buf.data),
-    0x16d9f263,
+    0xb02b0eb2,
     'the beam:false path changed'
   );
 });
@@ -372,8 +373,77 @@ test('frame 300 (the beam points away) is pinned by its bytes', () => {
   // glow numbers do not move. The bloom change is global, though, and it
   // moves this frame too: 163487 pixels differ from the pre-change frame,
   // whose hash was 0x4ca486d2. The spec numbers stay; this pin is the
-  // post-change frame, so the regression guard still guards.
+  // post-change frame, so the regression guard still guards. T-020 moved
+  // it again: the surf runs inside the models pass and draws on this frame.
+  // The hash below was re-measured on this branch after T-020.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderFrame(buf, 300);
-  assert.equal(bytesHash(buf.data), 0x1c36ec42, 'frame 300 changed');
+  assert.equal(bytesHash(buf.data), 0x8bedcd69, 'frame 300 changed');
+});
+
+// --- T-020: the surf in the frame ---
+
+test('frame 700 with models:false is byte-identical to before this change', () => {
+  // The surf runs only inside the models pass, so switching the models off
+  // must not move a byte. The hash below was measured on this branch before
+  // the surf was wired in, and is unchanged by it.
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderLayers(buf, 700, { models: false });
+  assert.equal(
+    bytesHash(buf.data),
+    0x54378fca,
+    'the models:false path changed'
+  );
+});
+
+test('frame 200: the models pass differs from models:false at the waterline', () => {
+  // The surf is foam where the rock meets the sea, so the two frames must
+  // differ in the rows around the waterline. The waterline is a point on
+  // the sea plane at the foot of the headland, below the lighthouse.
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 200, {});
+  renderLayers(b, 200, { models: false });
+  const cam = cameraAt(200, WIDTH, HEIGHT);
+  const wl = project(cam, [30, 0, -66]);
+  assert.ok(wl !== null, 'the waterline is behind the camera');
+  const wlRow = Math.round(wl.y);
+  const y0 = Math.max(0, wlRow - 60);
+  const y1 = Math.min(HEIGHT - 1, wlRow + 60);
+  let n = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      const i = (y * WIDTH + x) * 4;
+      if (
+        a.data[i] !== b.data[i] ||
+        a.data[i + 1] !== b.data[i + 1] ||
+        a.data[i + 2] !== b.data[i + 2]
+      ) {
+        n++;
+      }
+    }
+  }
+  assert.ok(
+    n > 0,
+    `no pixel differs near the waterline (row ${wlRow}) at frame 200`
+  );
+});
+
+test('frame 200 rendered twice with renderLayers gives identical bytes', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 200);
+  renderLayers(b, 200);
+  assert.ok(
+    Buffer.from(a.data).equals(Buffer.from(b.data)),
+    'frame 200 differs between two runs'
+  );
+});
+
+test('frame 200 at 1280x720 renders in under 1 second', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  const started = performance.now();
+  renderLayers(buf, 200);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 1000, `frame 200 took ${elapsed} ms`);
 });

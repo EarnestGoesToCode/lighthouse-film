@@ -25,6 +25,7 @@ function allColours(env) {
     env.shade.haze,
   ];
   for (const p of env.shade.points) colours.push(p.colour);
+  colours.push(env.surf.colour);
   return colours;
 }
 
@@ -226,4 +227,46 @@ test('glint carries the drawSeaGlint options, minus the lamp', () => {
   assert.equal(env.glint.sharpness, 60, 'glint.sharpness');
   assert.equal(env.glint.sheen, 0.25, 'glint.sheen');
   assert.equal('lamp' in env.glint, false, 'glint must not carry a lamp');
+});
+
+// --- T-020: the surf ---
+
+test('surf: the strength is full while the sun is up and dimmer once night falls', () => {
+  assert.equal(envAt(0).surf.strength, 0.9, 'surf.strength at frame 0');
+  const late = envAt(700);
+  assert.ok(
+    late.surf.strength < 0.9,
+    `surf.strength at frame 700 is ${late.surf.strength}, expected under 0.9`
+  );
+  assert.ok(
+    late.surf.strength > 0,
+    `surf.strength at frame 700 is ${late.surf.strength}, expected positive`
+  );
+});
+
+test('surf: the foam is lit by the sky, warm by day and cool at night', () => {
+  // The warm end is [250, 244, 236] (red over blue); the cool end is
+  // [198, 212, 226] (blue over red). Compare the blue channel against the
+  // red: at frame 0 the red leads, at a late frame the blue leads.
+  const early = envAt(0).surf.colour;
+  assert.ok(
+    early[0] > early[2],
+    `frame 0 foam is not warm: r = ${early[0]}, b = ${early[2]}`
+  );
+  const late = envAt(700).surf.colour;
+  assert.ok(
+    late[2] > late[0],
+    `frame 700 foam is not closer to the cool end: r = ${late[0]}, b = ${late[2]}`
+  );
+});
+
+test('surf: the shape of the band is the spec numbers, and carries no t', () => {
+  for (const frame of [0, 700]) {
+    const s = envAt(frame).surf;
+    assert.equal(s.level, 0, `surf.level at frame ${frame}`);
+    assert.equal(s.band, 1.4, `surf.band at frame ${frame}`);
+    assert.equal(s.drop, 0.45, `surf.drop at frame ${frame}`);
+    assert.equal(s.texScale, 2.5, `surf.texScale at frame ${frame}`);
+    assert.equal('t' in s, false, `surf must not carry a t at frame ${frame}`);
+  }
 });

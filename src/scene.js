@@ -10,6 +10,7 @@ import { drawSeaGlint } from './seaglint.js';
 import { allModels, windowCentres, LAMP_POS } from './models.js';
 import { drawFaces } from './render3d.js';
 import { drawGroundFx, sceneDepth } from './groundfx.js';
+import { drawSurf } from './surf.js';
 import { makeShade } from './lighting.js';
 import { drawBeam, drawGlow, beamFacing } from './beam.js';
 import { clearLayer, compositeLayer, bloom, vignette } from './post.js';
@@ -118,6 +119,10 @@ export function renderLayers(buf, frame, opts = {}) {
     ids.fill(0);
     drawFaces(layer, cam2, MODELS, makeShade(env.shade), ids);
     drawGroundFx(layer, cam2, MODELS, ids, env.ground);
+    // The surf: the foam where the rock meets the sea, on the 2x layer with
+    // the ids so it is antialiased with everything else. env.surf carries
+    // every drawSurf option but the t, which scene.js adds here.
+    drawSurf(layer, cam2, MODELS, ids, { t: env.t, ...env.surf });
     compositeLayer(buf, layer, 2);
     sceneDepth(cam2, MODELS, ids, depth);
     depthOpts.data = depth;
