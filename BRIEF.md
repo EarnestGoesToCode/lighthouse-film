@@ -30,15 +30,15 @@ come on in a few houses on the cliff. Ends on the beam sweeping past the camera.
 6. Sea: wave bands with parallax and highlights.
 7. Lighthouse beam and glow (additive light, bloom).
 8. Camera path and timing over 30 s; index.html live player.
-9. Polish passes chosen by the boss after looking at stills.
+9. Polish passes chosen by the director after looking at stills.
 
-## How the boss checks work
+## How the director checks work
 - Tests: `node --test` must pass (math, PNG writer, frame size).
-- Looks: after each visual ticket, the boss looks at one still, the frame that shows
+- Looks: after each visual ticket, the director looks at one still, the frame that shows
   the change best. A still that looks flat or wrong is a send-back,
   with notes on what to change.
 - Speed: one frame should render in under 1 second, so the full film takes
   under 15 minutes.
 
 ## Budget
-The boss keeps its own messages short and reviews stills, not every line of code.
+The director keeps its own messages short and reviews stills, not every line of code.
