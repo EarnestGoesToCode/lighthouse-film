@@ -1,9 +1,10 @@
 # Crew rules
 
-This project is built by a crew: one director and two workers. The director is any
-capable agent, run by the human; the crew does not care what model it is.
-The workers are local and free, started by crew/dispatch.mjs. The director plans
-and judges; the workers write all code.
+This project is built by a crew: one director and two workers. The
+director is any capable agent, run by the human; the crew does not care
+what model it is. The workers are local and free, started by
+crew/dispatch.mjs. The director plans and judges; the workers write all
+code.
 
 ## Roles
 - **director**: any capable agent, run by the human. Plans, writes tickets,
@@ -25,9 +26,11 @@ the human must look at the stills instead.
 ## Rules
 1. **Tickets are files.** Every piece of work is a ticket in tickets/, from TEMPLATE.md.
 2. **No shared files at once.** Two open tickets never list the same file.
-3. **Tests, not claims.** A ticket is done only when its test has been run by the director
-   or by crew/dispatch.mjs, not just by the worker, and passed.
-4. **Director merges.** Only the director merges a worker branch into main, after reading the diff.
+3. **Tests, not claims.** A ticket is done only when its test has been run
+   by the director or by crew/dispatch.mjs, not just by the worker, and
+   passed.
+4. **Director merges.** Only the director merges a worker branch into
+   main, after reading the diff.
 5. **Send back, with notes.** A failed review goes back to the same worker with short,
    specific notes. After three send-backs, the director asks the human.
 

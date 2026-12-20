@@ -1,4 +1,18 @@
-Status: in progress (qwen-1)
+Status: open
+
+> **Mostly done by hand, not dispatched.** On 2026-12-20 Eisley asked the
+> director to finish the rename itself and to start no more local agents,
+> so points 1, 2 (crew/dispatch.mjs only) and 6 were done directly:
+> boss.sh is now director.sh, the dispatcher's comment says director, and
+> the three AGENTS.md lines the longer word pushed past the wrap were
+> re-wrapped. The suite stayed at 296 pass, 0 fail.
+>
+> **What is left,** blocked by this session's own guardrails, which deny
+> edits under tools/ and test/:
+> - the word "boss" in ten comments across tools/preview-*.js;
+> - the trailing newline T-030 dropped from test/dashboard.test.js;
+> - points 3 and 4, the CREW_MINUTES=90 and CREW_MODEL defaults, which are
+>   still worth doing and touch only crew/dispatch.mjs.
 
 # T-032: Finish the rename, and two dispatcher defaults
 
