@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-023: The rock strata are hard stripes at distance
 
