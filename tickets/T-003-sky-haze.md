@@ -18,6 +18,7 @@ distance, which proves the haze function. First visual ticket.
 - test/sky.test.js
 - test/haze.test.js
 - test/scene.test.js
+- test/render.test.js (only to drop the old solid-colour pixel check)
 
 ## Spec (use these exact names; other tickets depend on them)
 Colours are arrays `[r, g, b]` of numbers 0..255 (floats allowed until written).
@@ -96,5 +97,34 @@ node render.js --stills
 ```
 
 ## Notes from the boss
+### Send-back 1 (only src/sky.js, src/scene.js and their tests change)
+Looked at the four stills. Frames 600 and 899 are good. Frame 0 and 300 are not:
+the sun glow is a white blown-out disc filling a quarter of the frame, centred
+well above the horizon. A sun that has just set gives a low, wide, warm glow.
+1. Glow shape. Replace the single `pow(gdot, 24)` lobe. Export from src/sky.js
+   `sunGlow(gdot, elev, dusk)` -> number, and use it in BOTH drawSky and the sea
+   placeholder in src/scene.js (so the seam at the horizon stays closed):
+   `strength * (1.0 * Math.pow(gdot, 900) + 0.35 * Math.pow(gdot, 60) * Math.exp(-9 * Math.max(0, elev)))`
+   with `strength = clamp(1 - dusk / 0.6, 0, 1)` and 0 when `gdot <= 0`. In the
+   sea use `elev = 0`. Glow colour: warm gold, about `[255, 170, 70]` times the number.
+2. Wider warm band. Change the elevation curve from `Math.pow(elev, 0.5)` to
+   `Math.pow(elev, 0.7)` (my earlier suggestion was too tight: the orange band
+   was only 10 pixels tall).
+3. Stars are fixed to screen pixels, so they will stick to the glass when the
+   camera turns. Give each star a fixed WORLD direction instead (azimuth over
+   the full circle and elevation 6 to 80 degrees, from `hash2`), and each frame
+   project it: `zc = dot(dir, forward)`; skip if `zc <= 0`;
+   `x = width / 2 + focal * dot(dir, right) / zc`, `y = height / 2 - focal * dot(dir, up) / zc`;
+   skip if off-screen or at or below the horizon. Use about 2500 stars over the
+   whole sphere half so roughly 150 to 300 land in view.
+4. Tests to add: in frame 0, the pixel 15 degrees above the sun (same column as
+   the sun, `989 * tan(15 deg)` = 265 pixels above the horizon row) has every
+   channel below 235; the brightest sky pixel of frame 0 is within 40 rows of
+   the horizon; `sunGlow` is 0 for `dusk >= 0.6`; turning the camera target by a
+   few metres moves the stars (frame 899 star pixels differ), and between 100
+   and 400 stars are visible in frame 899.
+The thin bright line on the sea side of the horizon is a limit of the
+placeholder sea; leave it, T-005 replaces that sea.
+
 - Tests use `node:test` and `node:assert/strict` only.
 - Do not touch any file not listed above. Ask in your report if you need one.
