@@ -1,7 +1,7 @@
 // Scene constants and per-frame drawing. Must also run in a browser,
 // so no Node imports here.
 import { createCamera, horizonY } from './camera.js';
-import { duskAt, drawSky, horizonColor, SUN_DIR } from './sky.js';
+import { duskAt, drawSky, horizonColor, SUN_DIR, sunGlow } from './sky.js';
 import { mixColor, hash2 } from './color.js';
 
 export const WIDTH = 1280, HEIGHT = 720, FPS = 30, FRAMES = 900;
@@ -30,10 +30,8 @@ function drawSea(buf, cam, dusk) {
   const focal = cam.focal;
   const camY = cam.pos[1];
 
-  // The sea reflects the sun glow, scaled by the haze factor: full strength
-  // at the horizon (where it meets the sky, so there is no hard line) and
-  // nearly nothing close to the camera. Same glow colour as drawSky.
-  const glowStrength = Math.min(1, Math.max(0, 1 - dusk / 0.6));
+  // The sea uses the same sun glow as the sky (with elev = 0 over the sea),
+  // so the two meet at the horizon with no hard line.
   const [sunX, sunY, sunZ] = SUN_DIR;
 
   for (let y = start; y < height; y++) {
@@ -53,14 +51,12 @@ function drawSea(buf, cam, dusk) {
       let r = seaR + (horR - seaR) * f;
       let g = seaG + (horG - seaG) * f;
       let b = seaB + (horB - seaB) * f;
-      if (glowStrength > 0) {
-        const gdot = (dx * sunX + dy * sunY + dz * sunZ) / len;
-        if (gdot > 0) {
-          const glow = glowStrength * Math.pow(gdot, 24) * f;
-          r += 217 * glow;
-          g += 153 * glow;
-          b += 85 * glow;
-        }
+      const gdot = (dx * sunX + dy * sunY + dz * sunZ) / len;
+      const glow = sunGlow(gdot, 0, dusk);
+      if (glow > 0) {
+        r += 255 * glow;
+        g += 170 * glow;
+        b += 70 * glow;
       }
       const dither = hash2(x, y) - 0.5;
       const i = row + x * 4;

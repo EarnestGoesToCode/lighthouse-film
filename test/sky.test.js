@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duskAt, skyColor, horizonColor, SUN_DIR } from '../src/sky.js';
+import { duskAt, skyColor, horizonColor, sunGlow, SUN_DIR } from '../src/sky.js';
 import { length } from '../src/vec3.js';
 
 function brightness(c) {
@@ -43,4 +43,14 @@ test('horizonColor is skyColor at elevation 0', () => {
 
 test('SUN_DIR is a normalized vector', () => {
   assert.ok(Math.abs(length(SUN_DIR) - 1) < 1e-9);
+});
+
+test('sunGlow is 0 for dusk >= 0.6 and for gdot <= 0', () => {
+  assert.equal(sunGlow(1, 0.5, 0.6), 0);
+  assert.equal(sunGlow(1, 0, 0.7), 0);
+  assert.equal(sunGlow(0.9, 0.1, 1), 0);
+  assert.equal(sunGlow(0, 0.2, 0), 0);
+  assert.equal(sunGlow(-0.5, 0.2, 0), 0);
+  // while the sun is up it is positive around the sun direction
+  assert.ok(sunGlow(1, 0, 0) > 0);
 });
