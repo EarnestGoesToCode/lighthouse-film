@@ -3,7 +3,9 @@
 // of large triangles. Changes only pixels whose face (faces[ids[i] - 1])
 // has ground: true, exactly like drawGroundFx. The flat grass on top is
 // untouched: its steepness is 0, so the pixel is skipped before any noise
-// work and pays almost nothing.
+// work and pays almost nothing. The detail fades with distance too: the
+// whole effect is multiplied by exp(-dist / detailFar) and far pixels are
+// skipped, so the strata cannot line up into hard stripes across the frame.
 // No Node imports; browser-safe. No Math.random.
 //
 // Speed: as in src/groundfx.js — the plane of every ground face is computed
@@ -45,19 +47,23 @@ function fillPlaneCache(faces, cache, cam, onlyGround, centreDist = null) {
 
 // Mottles the rock and lays horizontal strata over it. Changes only pixels
 // whose face is ground: true. opts = { strength = 0.55, scale = 0.35,
-// steep = 0.5, strataScale = 1.3, mottle = 0.6 }: strength is the overall
-// amount, scale the size of the mottling in 1/m, steep the steepness (from
-// the face normal, 0 flat to 1 vertical) where the rock starts to show,
-// strataScale the frequency of the horizontal bands in 1/m, mottle the mix
-// between mottling (1) and strata (0). Does nothing when strength <= 0.
-// Alpha is not changed.
+// steep = 0.5, strataScale = 0.9, mottle = 0.8, detailFar = 220 }: strength
+// is the overall amount, scale the size of the mottling in 1/m, steep the
+// steepness (from the face normal, 0 flat to 1 vertical) where the rock
+// starts to show, strataScale the frequency of the horizontal bands in 1/m,
+// mottle the mix between mottling (1) and strata (0), detailFar the distance
+// in metres over which the detail fades. The whole effect is multiplied by
+// det = exp(-dist / detailFar), dist being the camera-to-point distance, and
+// a pixel is skipped when det < 0.01, so far rock costs almost nothing and
+// is left alone. Does nothing when strength <= 0. Alpha is not changed.
 export function drawRockFx(buf, cam, faces, ids, opts = {}) {
   const {
     strength = 0.55,
     scale = 0.35,
     steep = 0.5,
-    strataScale = 1.3,
-    mottle = 0.6,
+    strataScale = 0.9,
+    mottle = 0.8,
+    detailFar = 220,
   } = opts;
   if (strength <= 0) return;
 
@@ -117,13 +123,19 @@ export function drawRockFx(buf, cam, faces, ids, opts = {}) {
       const Py = cy + t * vy;
       const Pz = cz + t * vz;
 
-      // 2. Steepness from the face normal: 0 on flat ground, 1 on a
+      // 2. The detail fades with distance: far rock keeps none of it, so
+      // the bands cannot line up across the whole headland from there.
+      const dist = Math.hypot(Px - cx, Py - cy, Pz - cz);
+      const det = Math.exp(-dist / detailFar);
+      if (det < 0.01) continue;
+
+      // 3. Steepness from the face normal: 0 on flat ground, 1 on a
       // vertical wall. The grass on top fails this and is skipped.
       const steepness = 1 - Math.abs(plane[fi * 5 + 1]);
-      const rock = smoothstep(e0, e1, steepness);
+      const rock = smoothstep(e0, e1, steepness) * det;
       if (rock <= 0) continue;
 
-      // 3. Mottling in three octaves. The cliff varies with height as much
+      // 4. Mottling in three octaves. The cliff varies with height as much
       // as it does along its length, so the noise takes a horizontal
       // coordinate q and a vertical one r.
       const q = (Px + Pz) * scale;
@@ -133,14 +145,15 @@ export function drawRockFx(buf, cam, faces, ids, opts = {}) {
         0.3 * vnoise(q * 2.7, r * 2.7) +
         0.2 * vnoise(q * 6.1, r * 6.1);
 
-      // 4. Horizontal strata, warped by the mottling so the bands are not
-      // painted stripes.
-      const strata = 0.5 + 0.5 * Math.sin(Py * strataScale + 2 * n);
+      // 5. Horizontal strata, warped by the mottling so the bands bend and
+      // break instead of running straight across every face.
+      const strata = 0.5 + 0.5 * Math.sin(Py * strataScale + 6 * n);
 
-      // 5. The shade, centred on 1: detail without a tint.
+      // 6. The shade, centred on 1: detail without a tint. rock already
+      // carries det, so the fade multiplies the whole effect.
       const shade = 1 + rock * strength * (mottle * (n - 0.5) + strataMix * (strata - 0.5));
 
-      // 6. Multiply the three channels; alpha is not touched.
+      // 7. Multiply the three channels; alpha is not touched.
       const i4 = i * 4;
       d[i4] = d[i4] * shade;
       d[i4 + 1] = d[i4 + 1] * shade;
