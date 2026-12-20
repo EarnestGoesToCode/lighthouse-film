@@ -137,6 +137,43 @@ test('contrast is larger in the bottom row than 5 pixels below the horizon', () 
   assert.ok(bottom > nearHorizon, `bottom ${bottom} vs near horizon ${nearHorizon}`);
 });
 
+test('the middle distance is calm: 12 pixels below the horizon is smooth, the bottom row is not', () => {
+  const cam = makeCam(); // 6 m above the sea
+  const py0 = Math.max(0, Math.ceil(horizonY(cam)));
+  const stdDev = (buf, py) => {
+    const vals = new Float64Array(1280);
+    for (let px = 0; px < 1280; px++) {
+      const i = (py * 1280 + px) * 4;
+      vals[px] = (buf.data[i] + buf.data[i + 1] + buf.data[i + 2]) / 3;
+    }
+    let mean = 0;
+    for (let px = 0; px < 1280; px++) mean += vals[px];
+    mean /= 1280;
+    let varSum = 0;
+    for (let px = 0; px < 1280; px++) {
+      const dv = vals[px] - mean;
+      varSum += dv * dv;
+    }
+    return Math.sqrt(varSum / 1280);
+  };
+  // 12 pixels below the horizon: the wavelengths there cover only 1-2
+  // pixels, so every wave must be faded out and the row is smooth. The
+  // sun's glitter path is a wide bright band of its own in that row, so
+  // it is switched off here to measure the wave stripes only.
+  const calm = createBuffer(1280, 720);
+  clear(calm, 0, 0, 0);
+  drawSea(calm, cam, 0, { ...ENV, sunStrength: 0 });
+  const mid = stdDev(calm, py0 + 12);
+  assert.ok(mid < 6, `row ${py0 + 12} has std ${mid}, expected below 6`);
+  // The bottom row is close water with the sun on: the big swells are
+  // still fully shown, so the row is far from smooth.
+  const buf = createBuffer(1280, 720);
+  clear(buf, 0, 0, 0);
+  drawSea(buf, cam, 0, ENV);
+  const bottom = stdDev(buf, 719);
+  assert.ok(bottom > 10, `bottom row has std ${bottom}, expected above 10`);
+});
+
 test('sunStrength 0 versus 1 differs only by getting brighter', () => {
   const cam = createCamera({ pos: [0, 6, -600], target: [30, 40, 0], fov: 40, width: 320, height: 180 });
   const a = createBuffer(320, 180);

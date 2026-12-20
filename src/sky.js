@@ -6,8 +6,22 @@ import { gradient, mixColor, hash2 } from './color.js';
 import { normalize } from './vec3.js';
 import { horizonY } from './camera.js';
 
-// The sun: about 2 degrees above the horizon, a little left of straight ahead.
-export const SUN_DIR = normalize([-0.35, 0.035, 1]);
+// The sun's direction at a given dusk: the same compass direction as always
+// (x : z = -0.35 : 1), but the elevation falls from +1.6 degrees at dusk 0 to
+// -4 degrees at dusk 0.55 and beyond, so the disc sinks below the horizon.
+export function sunDirAt(dusk) {
+  const elevDeg = 1.6 - 5.6 * smoothstep(0, 0.55, dusk);
+  const elev = (elevDeg * Math.PI) / 180;
+  const h = Math.hypot(0.35, 1);
+  return normalize([
+    (-0.35 / h) * Math.cos(elev),
+    Math.sin(elev),
+    (1 / h) * Math.cos(elev),
+  ]);
+}
+
+// The sun at dusk 0; use sunDirAt(dusk) for the setting sun.
+export const SUN_DIR = sunDirAt(0);
 
 // 0 at frame 0 (late sunset), 1 at frame 899 (deep dusk). Rises smoothly and
 // never decreases. (899 is FRAMES - 1 from scene.js; hardcoded here to keep
@@ -47,15 +61,15 @@ export function horizonColor(dusk) {
 
 // Sun glow as a number 0..~1.3, to be multiplied by the warm gold glow
 // colour [255, 170, 70]. gdot is the cosine of the angle between the ray and
-// SUN_DIR; elev is the ray's y part (0 at the horizon). A tight disc plus a
-// low, wide lobe that hugs the horizon: a sun that has just set. Gone by
-// dusk 0.6, zero when gdot <= 0.
+// the sun direction; elev is the ray's y part (0 at the horizon). A small
+// tight disc plus a low, wide lobe that hugs the horizon. Gone by dusk 0.6,
+// zero when gdot <= 0.
 export function sunGlow(gdot, elev, dusk) {
   const strength = clamp(1 - dusk / 0.6, 0, 1);
   if (strength <= 0 || gdot <= 0) return 0;
   return (
     strength *
-    (Math.pow(gdot, 900) +
+    (Math.pow(gdot, 3000) +
       0.35 * Math.pow(gdot, 60) * Math.exp(-9 * Math.max(0, elev)))
   );
 }
@@ -91,7 +105,7 @@ export function drawSky(buf, cam, dusk) {
   const h2 = height / 2;
   const focal = cam.focal;
 
-  const [sunX, sunY, sunZ] = SUN_DIR;
+  const [sunX, sunY, sunZ] = sunDirAt(d);
 
   for (let y = 0; y < skyBottom; y++) {
     const vUp = h2 - y;

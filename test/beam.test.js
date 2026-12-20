@@ -251,3 +251,185 @@ test('the same call twice from the same start gives the same bytes', () => {
   drawGlow(b, cam, [10, 35, -50], { strength: 0.9, radius: 30 });
   assert.deepEqual([...a.data], [...b.data]);
 });
+
+// The lamp is 400 m from sideCam, so every beam point is hundreds of metres
+// down its view ray: a scene depth of 1 hides it everywhere, and Infinity
+// never hides it.
+
+test('a depth buffer of all Infinity gives the same bytes as no depth', () => {
+  const cam = sideCam();
+  const opts = { lamp: [0, 30, 0], dir: [1, 0, 0], strength: 1 };
+  const a = createBuffer(1280, 720);
+  clear(a, 8, 8, 8, 255);
+  drawBeam(a, cam, opts);
+  const b = createBuffer(1280, 720);
+  clear(b, 8, 8, 8, 255);
+  const depth = {
+    data: new Float32Array(1280 * 720).fill(Infinity),
+    width: 1280,
+    height: 720,
+  };
+  drawBeam(b, cam, { ...opts, depth });
+  assert.deepEqual([...a.data], [...b.data]);
+});
+
+test('a depth of 1 everywhere hides the beam completely', () => {
+  const cam = sideCam();
+  const buf = createBuffer(1280, 720);
+  clear(buf, 8, 8, 8, 255);
+  const before = [...buf.data];
+  const depth = {
+    data: new Float32Array(1280 * 720).fill(1),
+    width: 1280,
+    height: 720,
+  };
+  drawBeam(buf, cam, { lamp: [0, 30, 0], dir: [1, 0, 0], strength: 1, depth });
+  assert.deepEqual([...buf.data], before);
+});
+
+test('depth hides the beam only where the scene is in front', () => {
+  const cam = sideCam();
+  const opts = { lamp: [0, 30, 0], dir: [1, 0, 0], strength: 1 };
+  // The beam with no depth at all.
+  const a = createBuffer(1280, 720);
+  clear(a, 0, 0, 0, 255);
+  drawBeam(a, cam, opts);
+  // The same beam with the scene 1 m in front on the left half and empty
+  // (Infinity) on the right half.
+  const b = createBuffer(1280, 720);
+  clear(b, 0, 0, 0, 255);
+  const depth = new Float32Array(1280 * 720).fill(Infinity);
+  for (let py = 0; py < 720; py++) {
+    for (let px = 0; px < 640; px++) {
+      depth[py * 1280 + px] = 1;
+    }
+  }
+  drawBeam(b, cam, { ...opts, depth: { data: depth, width: 1280, height: 720 } });
+  for (let py = 0; py < 720; py++) {
+    for (let px = 0; px < 1280; px++) {
+      const i = (py * 1280 + px) * 4;
+      if (px < 640) {
+        // The scene is in front: the beam is hidden, nothing is drawn.
+        assert.equal(b.data[i], 0, `left half lit at ${px},${py}`);
+        assert.equal(b.data[i + 1], 0, `left half lit at ${px},${py}`);
+        assert.equal(b.data[i + 2], 0, `left half lit at ${px},${py}`);
+      } else {
+        // Nothing there: exactly as with no depth.
+        assert.equal(b.data[i], a.data[i], `right half changed at ${px},${py}`);
+        assert.equal(b.data[i + 1], a.data[i + 1], `right half changed at ${px},${py}`);
+        assert.equal(b.data[i + 2], a.data[i + 2], `right half changed at ${px},${py}`);
+      }
+    }
+  }
+});
+
+test('a k = 2 depth buffer works the same', () => {
+  const cam = sideCam();
+  const opts = { lamp: [0, 30, 0], dir: [1, 0, 0], strength: 1 };
+  const a = createBuffer(1280, 720);
+  clear(a, 0, 0, 0, 255);
+  drawBeam(a, cam, opts);
+  const b = createBuffer(1280, 720);
+  clear(b, 0, 0, 0, 255);
+  const depth = new Float32Array(2560 * 1440).fill(Infinity);
+  for (let py = 0; py < 1440; py++) {
+    for (let px = 0; px < 1280; px++) {
+      depth[py * 2560 + px] = 1;
+    }
+  }
+  drawBeam(b, cam, { ...opts, depth: { data: depth, width: 2560, height: 1440 } });
+  for (let py = 0; py < 720; py++) {
+    for (let px = 0; px < 1280; px++) {
+      const i = (py * 1280 + px) * 4;
+      if (px < 640) {
+        assert.equal(b.data[i], 0, `left half lit at ${px},${py}`);
+        assert.equal(b.data[i + 1], 0, `left half lit at ${px},${py}`);
+        assert.equal(b.data[i + 2], 0, `left half lit at ${px},${py}`);
+      } else {
+        assert.equal(b.data[i], a.data[i], `right half changed at ${px},${py}`);
+        assert.equal(b.data[i + 1], a.data[i + 1], `right half changed at ${px},${py}`);
+        assert.equal(b.data[i + 2], a.data[i + 2], `right half changed at ${px},${py}`);
+      }
+    }
+  }
+});
+
+test('drawGlow with coreWeight 0 is dimmer at the centre and equals the halo', () => {
+  // An odd-sized buffer with the glow dead ahead puts the projection exactly
+  // on the centre of pixel (640, 360), where q = 0.
+  const cam = createCamera({
+    pos: [0, 0, 0],
+    target: [0, 0, 100],
+    fov: 40,
+    width: 1281,
+    height: 721,
+  });
+  const pos = [0, 0, 200];
+  const strength = 0.4;
+  const colour = [200, 0, 0];
+  const a = createBuffer(1281, 721);
+  clear(a, 0, 0, 0, 255);
+  drawGlow(a, cam, pos, { strength, colour });
+  const b = createBuffer(1281, 721);
+  clear(b, 0, 0, 0, 255);
+  drawGlow(b, cam, pos, { strength, colour, coreWeight: 0 });
+  const centre = (buf) => buf.data[(360 * 1281 + 640) * 4];
+  assert.ok(
+    centre(b) < centre(a),
+    `coreWeight 0 not dimmer: ${centre(b)} vs ${centre(a)}`,
+  );
+  // At q = 0 the halo formula gives strength * haloWeight, times the colour.
+  const expected = colour[0] * strength * 0.35;
+  assert.ok(
+    Math.abs(centre(b) - expected) <= 1,
+    `centre ${centre(b)}, expected within 1 of ${expected}`,
+  );
+});
+
+test('drawGlow defaults give byte-identical output to the old formula', () => {
+  const cam = createCamera({
+    pos: [0, 0, 0],
+    target: [0, 0, 100],
+    fov: 40,
+    width: 320,
+    height: 180,
+  });
+  const pos = [0, 0, 100];
+  const strength = 0.7;
+  const radius = 5;
+  const buf = createBuffer(320, 180);
+  clear(buf, 10, 20, 30, 255);
+  drawGlow(buf, cam, pos, { strength, radius });
+  // What the code gave before coreWeight/haloWeight existed, recomputed
+  // here pixel by pixel with the same maths.
+  const focal = (180 / 2) / Math.tan((20 * Math.PI) / 180);
+  const depth = 100;
+  const cx = 320 / 2; // the glow is dead ahead: xc = yc = 0
+  const cy = 180 / 2;
+  const R = Math.min(220, Math.max(5, (radius * focal) / depth));
+  const reach = 6 * R;
+  const expected = new Uint8ClampedArray(320 * 180 * 4);
+  for (let py = 0; py < 180; py++) {
+    for (let px = 0; px < 320; px++) {
+      const i = (py * 320 + px) * 4;
+      expected[i] = 10;
+      expected[i + 1] = 20;
+      expected[i + 2] = 30;
+      expected[i + 3] = 255;
+      const dx = px + 0.5 - cx;
+      const dy = py + 0.5 - cy;
+      const q2 = dx * dx + dy * dy;
+      if (q2 >= reach * reach) continue;
+      const q = Math.sqrt(q2);
+      const h = q / (0.5 * R);
+      const bright =
+        strength *
+        (Math.exp(-q2 / (0.08 * R * R)) + 0.35 / (1 + h * h)) *
+        (1 - q / reach);
+      expected[i] += 255 * bright;
+      expected[i + 1] += 230 * bright;
+      expected[i + 2] += 170 * bright;
+    }
+  }
+  assert.deepEqual([...buf.data], [...expected]);
+});

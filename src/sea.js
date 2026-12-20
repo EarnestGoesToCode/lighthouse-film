@@ -145,15 +145,18 @@ export function drawSea(buf, cam, t, env) {
       const wx = cx + dx * dist;
       const wz = cz + dz * dist;
 
-      // 2. + 3. Wave slope with the distance fade: waves shorter than a
-      // few pixels of water fade out smoothly instead of turning to noise.
+      // 2. + 3. Wave slope with the distance fade: a wave is fully shown
+      // when one wavelength covers 12 or more pixels and is gone below 3
+      // pixels, so fine stripes fade out smoothly instead of turning to
+      // noise.
       const footprint = dist * dist * invFocalCy;
-      const invFoot = 1 / (4 * footprint);
+      const invFoot = 1 / footprint;
       let dhx = 0;
       let dhz = 0;
       for (let w = 0; w < nw; w++) {
-        let f = wlen[w] * invFoot;
-        if (f > 1) f = 1;
+        let f = (wlen[w] * invFoot - 3) / 9;
+        if (f < 0) f = 0;
+        else if (f > 1) f = 1;
         const c = Math.cos(wdx[w] * wx + wdz[w] * wz + wpt[w]);
         dhx += f * wamp[w] * wdx[w] * c;
         dhz += f * wamp[w] * wdz[w] * c;

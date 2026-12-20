@@ -4,6 +4,7 @@
 // browser-safe. No Math.random.
 
 import { dot, normalize } from './vec3.js';
+import { clamp } from './mathutil.js';
 
 // The screen-space extent of the beam, as { x0, y0, x1, y1 }, or null when
 // the whole screen must be used. Points along the axis every length / 32
@@ -78,9 +79,16 @@ function beamBox(cam, lamp, dir, length, radius0, spread) {
 
 // drawBeam(buf, cam, opts) adds a shaft of light from the lamp along dir.
 // opts = { lamp, dir, strength, length = 700, radius0 = 1.2,
-//          spread = 0.035, colour = [255, 236, 180] }. `lamp` is the world
-// position of the lamp, `dir` a normalized horizontal world vector [x, 0, z]
-// (where the beam points), `strength` 0..1. Does nothing when strength <= 0.
+//          spread = 0.035, colour = [255, 236, 180], depth = null }.
+// `lamp` is the world position of the lamp, `dir` a normalized horizontal
+// world vector [x, 0, z] (where the beam points), `strength` 0..1. Does
+// nothing when strength <= 0.
+//
+// `depth` is an optional scene depth buffer: { data, width, height } where
+// data is a Float32Array of scene distances along each pixel's view ray
+// (Infinity = nothing there) for an image k = depth.width / buf.width times
+// the size of buf (k is 1 or 2). Beam points behind the scene vanish, with
+// a soft 4 m edge. Without it nothing changes.
 //
 // Each pixel's view ray is compared with the beam axis by closest approach;
 // the pixel is lit by a Gaussian of the gap between the two lines, fattened
@@ -99,6 +107,7 @@ export function drawBeam(buf, cam, opts) {
     radius0 = 1.2,
     spread = 0.035,
     colour = [255, 236, 180],
+    depth = null,
   } = opts;
   if (!(strength > 0)) return;
 
@@ -147,6 +156,12 @@ export function drawBeam(buf, cam, opts) {
   const cg = colour[1];
   const cb = colour[2];
   const invLength = 1 / length;
+  // Scene depth: k = depth.width / buf.width is 1 or 2, and the sample for
+  // pixel (px, py) is the centre of its k x k block of the depth image.
+  const depthData = depth ? depth.data : null;
+  const depthWidth = depth ? depth.width : 0;
+  const depthK = depth ? depth.width / width : 0;
+  const depthHalf = depthK >> 1;
 
   for (let py = py0; py < py1; py++) {
     const sy = hh - (py + 0.5);
@@ -186,8 +201,18 @@ export function drawBeam(buf, cam, opts) {
       // A view ray nearly along the beam passes through more lit air.
       const thick = Math.min(6, 1 / Math.sqrt(den));
       const f = 1 - u * invLength;
-      const bright =
+      let bright =
         strength * Math.exp(-gap2 / (r * r)) * thick * f * f * 0.55;
+
+      // Beam points behind the scene vanish, with a soft 4 m edge: sc is
+      // the distance along the view ray to the beam point.
+      if (depthData) {
+        const sceneDepth =
+          depthData[(py * depthK + depthHalf) * depthWidth + px * depthK + depthHalf];
+        const occl = clamp((sceneDepth - sc) / 4 + 1, 0, 1);
+        if (occl <= 0) continue;
+        bright *= occl;
+      }
 
       const i4 = (py * width + px) * 4;
       d[i4] += cr * bright;
@@ -199,9 +224,12 @@ export function drawBeam(buf, cam, opts) {
 
 // drawGlow(buf, cam, pos, opts) adds a round glow centred on the projection
 // of the world point pos. opts = { strength, radius = 3,
-// colour = [255, 230, 170], minPixels = 5, maxPixels = 220 }. Does nothing
-// when pos is behind the camera or strength <= 0. The glow is drawn out to
-// 6 * R pixels and fades to exactly 0 at that edge.
+// colour = [255, 230, 170], minPixels = 5, maxPixels = 220,
+// coreWeight = 1, haloWeight = 0.35 }. Does nothing when pos is behind the
+// camera or strength <= 0. The glow is drawn out to 6 * R pixels and fades
+// to exactly 0 at that edge. coreWeight scales the bright core and
+// haloWeight the wide halo, so a softer, wider flare is coreWeight 0 with a
+// bigger haloWeight; the defaults give the usual lamp glow.
 export function drawGlow(buf, cam, pos, opts) {
   const {
     strength,
@@ -209,6 +237,8 @@ export function drawGlow(buf, cam, pos, opts) {
     colour = [255, 230, 170],
     minPixels = 5,
     maxPixels = 220,
+    coreWeight = 1,
+    haloWeight = 0.35,
   } = opts;
   if (!(strength > 0)) return;
 
@@ -252,7 +282,7 @@ export function drawGlow(buf, cam, pos, opts) {
       const h = q / halfR;
       const bright =
         strength *
-        (Math.exp(-q2 / core) + 0.35 / (1 + h * h)) *
+        (coreWeight * Math.exp(-q2 / core) + haloWeight / (1 + h * h)) *
         (1 - q / reach);
       const i4 = (py * width + px) * 4;
       d[i4] += cr * bright;
