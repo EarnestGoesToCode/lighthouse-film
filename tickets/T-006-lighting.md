@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-006: Shading by light direction, haze on the models, glowing windows
 
