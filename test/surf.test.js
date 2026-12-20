@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createBuffer, clear, getPixel } from '../src/buffer.js';
 import { createCamera, screenRay, project } from '../src/camera.js';
 import { drawFaces } from '../src/render3d.js';
-import { drawSurf } from '../src/surf.js';
+import { drawSurf, vnoise } from '../src/surf.js';
 import { waveHeight } from '../src/sea.js';
 import { allModels } from '../src/models.js';
 
@@ -137,7 +137,7 @@ test('the waterline is brighter than 3 * band above it, and far above is unchang
   const { cam, wall } = wallScene();
   const { buf, ids } = drawWall(wall);
   const t = 3;
-  const band = 2.2;
+  const band = 1.4;
   // The water surface at the wall's centre at time t.
   const h = waveHeight(0, -10, t);
 
@@ -238,7 +238,7 @@ test('doubling band makes more pixels change', () => {
     return n;
   };
 
-  assert.ok(changedCount(4.4) > changedCount(2.2), 'doubling band did not change more pixels');
+  assert.ok(changedCount(2.8) > changedCount(1.4), 'doubling band did not change more pixels');
 });
 
 test('the same call twice from the same start gives the same bytes', () => {
@@ -271,4 +271,24 @@ test('the pass on the 2560x1440 preview scene takes under 150 ms', () => {
   drawSurf(buf, cam, faces, ids, { t: 3 });
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 150, `took ${elapsed.toFixed(1)} ms, expected under 150 ms`);
+});
+
+test('vnoise is continuous', () => {
+  // Two points 0.001 apart differ by less than 0.01, including points that
+  // straddle a cell boundary, where a raw hash would jump.
+  const xs = [0.0005, 1.4995, 2.9995, 3.5005, 7.25, -2.5005];
+  const ys = [0.0005, 1.9995, 4.5005, -0.7505];
+  for (const x of xs) {
+    for (const y of ys) {
+      const a = vnoise(x, y);
+      assert.ok(
+        Math.abs(vnoise(x + 0.001, y) - a) < 0.01,
+        `x jump of ${Math.abs(vnoise(x + 0.001, y) - a)} at (${x}, ${y})`,
+      );
+      assert.ok(
+        Math.abs(vnoise(x, y + 0.001) - a) < 0.01,
+        `y jump of ${Math.abs(vnoise(x, y + 0.001) - a)} at (${x}, ${y})`,
+      );
+    }
+  }
 });
