@@ -4,6 +4,7 @@ import { createBuffer } from './buffer.js';
 import { cameraAt } from './timeline.js';
 import { envAt } from './env.js';
 import { drawSky, sunGlow, sunDirAt } from './sky.js';
+import { drawClouds } from './clouds.js';
 import { horizonY } from './camera.js';
 import { drawSea } from './sea.js';
 import { drawSeaGlint } from './seaglint.js';
@@ -91,19 +92,25 @@ export function renderLayers(buf, frame, opts = {}) {
   // 2. The sky.
   drawSky(buf, cam, env.dusk);
 
-  // 3. The real sea, then the sun glow that closes the seam under the sun.
+  // 3. The clouds over the sky, lit for the time of day: warm and bright
+  //    over the sunset, cooling and dimming into the night so the stars
+  //    still read through them. Part of the sky, so it is not behind any
+  //    of the opts switches.
+  drawClouds(buf, cam, env.t, env.clouds);
+
+  // 4. The real sea, then the sun glow that closes the seam under the sun.
   //    The glow is gone by dusk 0.6 (sunGlow strength 0): skip the pass.
   drawSea(buf, cam, env.t, env.sea);
   if (env.dusk < 0.6) drawSunSeam(buf, cam, env.dusk);
 
-  // 4. The beam's light on the water: where the beam cone meets the sea a
+  // 5. The beam's light on the water: where the beam cone meets the sea a
   //    soft pool of light with sparkle on the wave slopes inside it. It is
   //    part of the beam, so it runs only when the beam is not switched off.
   if (beam !== false) {
     drawSeaGlint(buf, cam, env.t, { lamp: LAMP_POS, ...env.glint });
   }
 
-  // 5. The models, antialiased in a 2x layer and composited on top. The
+  // 6. The models, antialiased in a 2x layer and composited on top. The
   //    ground fx run on the layer with the ids, so they are antialiased
   //    with everything else; the scene depth then hides the beam behind
   //    the land.
@@ -136,7 +143,7 @@ export function renderLayers(buf, frame, opts = {}) {
     depthOpts.height = lh;
   }
 
-  // 6. The beam, the lamp glow and the window glows.
+  // 7. The beam, the lamp glow and the window glows.
   if (beam) {
     const beamOpts = {
       lamp: LAMP_POS,
@@ -164,7 +171,7 @@ export function renderLayers(buf, frame, opts = {}) {
     }
   }
 
-  // 7. Bloom and vignette.
+  // 8. Bloom and vignette.
   if (post) {
     bloom(buf, { threshold: 215, radius: 24, amount: 0.42 });
     vignette(buf, 0.25);

@@ -26,6 +26,7 @@ function allColours(env) {
   ];
   for (const p of env.shade.points) colours.push(p.colour);
   colours.push(env.surf.colour);
+  colours.push(env.clouds.lit, env.clouds.dark);
   return colours;
 }
 
@@ -291,4 +292,70 @@ test('rock: built once — the very same object every frame, and frozen', () => 
     'envAt(0).rock is not the very same object as envAt(500).rock'
   );
   assert.ok(Object.isFrozen(a), 'envAt(0).rock is not frozen');
+});
+
+// --- T-024: the clouds over the sky ---
+
+test('clouds.sunDir is the very vector the rest of envAt computes', () => {
+  const env = envAt(0);
+  assert.equal(
+    env.clouds.sunDir,
+    env.sea.sunDir,
+    'clouds.sunDir is not the same vector as sea.sunDir'
+  );
+  assert.deepEqual(
+    env.clouds.sunDir,
+    sunDirAt(duskAt(0)),
+    'clouds.sunDir is not sunDirAt(duskAt(0))'
+  );
+});
+
+test('clouds.opacity is 0.85 at frame 0 and lower late', () => {
+  assert.equal(envAt(0).clouds.opacity, 0.85, 'clouds.opacity at frame 0');
+  const late = envAt(899).clouds;
+  assert.equal(
+    late.opacity,
+    0.85 - 0.35 * duskAt(899),
+    'clouds.opacity at frame 899 is not 0.85 - 0.35 * dusk'
+  );
+  assert.ok(
+    late.opacity < 0.85,
+    `clouds.opacity at frame 899 is ${late.opacity}, expected under 0.85`
+  );
+});
+
+test('clouds.lit is warm at frame 0 and its red minus blue shrinks late', () => {
+  const early = envAt(0).clouds.lit;
+  assert.deepEqual(early, [255, 196, 150], 'clouds.lit at frame 0');
+  const late = envAt(700).clouds.lit;
+  assert.ok(
+    early[0] - early[2] > late[0] - late[2],
+    `the lit r - b did not shrink: early ${early[0] - early[2]}, late ${late[0] - late[2]}`
+  );
+});
+
+test('clouds.dark is the violet of the spec, dimming into the night', () => {
+  assert.deepEqual(
+    envAt(0).clouds.dark,
+    [86, 74, 104],
+    'clouds.dark at frame 0'
+  );
+  const late = envAt(899).clouds.dark;
+  assert.ok(
+    late[0] < 86 && late[2] < 104,
+    `clouds.dark at frame 899 is ${JSON.stringify(late)}, expected dimmer than [86, 74, 104]`
+  );
+});
+
+test('clouds carries the drawClouds options with the spec numbers', () => {
+  for (const frame of [0, 450, 899]) {
+    const c = envAt(frame).clouds;
+    assert.equal(c.dusk, duskAt(frame), `clouds.dusk at frame ${frame}`);
+    assert.equal(c.height, 900, `clouds.height at frame ${frame}`);
+    assert.equal(c.scale, 0.0016, `clouds.scale at frame ${frame}`);
+    assert.equal(c.cover, 0.52, `clouds.cover at frame ${frame}`);
+    assert.equal(c.soft, 0.16, `clouds.soft at frame ${frame}`);
+    assert.equal(c.wind, 7, `clouds.wind at frame ${frame}`);
+    assert.equal(c.far, 9000, `clouds.far at frame ${frame}`);
+  }
 });
