@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-002: Camera and perspective projection math
 

@@ -1,9 +1,7 @@
-Status: open
+Status: in progress (qwen-1)
 
 # T-003: Sky gradient with time of day, and haze by distance
 
-Blocked until T-001 and T-002 are merged into main (needs src/buffer.js,
-src/scene.js, src/camera.js, src/mathutil.js).
 
 ## Goal
 The frame shows a dusk sky that darkens over the 30 seconds, with a bright warm

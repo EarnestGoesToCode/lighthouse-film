@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-001: Pixel buffer, PNG writer and render.js CLI
 
