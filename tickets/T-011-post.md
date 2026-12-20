@@ -1,4 +1,4 @@
-Status: open
+Status: in progress (qwen-2)
 
 # T-011: Post effects: antialiased layer composite, bloom, vignette
 
