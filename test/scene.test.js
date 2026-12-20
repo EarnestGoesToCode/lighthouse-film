@@ -21,6 +21,16 @@ function differingPixels(a, b) {
   return n;
 }
 
+// A small deterministic hash over the bytes (FNV-1a, 32 bit).
+function bytesHash(bytes) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= bytes[i];
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
 function meanBrightness(buf) {
   let sum = 0;
   for (let i = 0; i < buf.data.length; i += 4) {
@@ -164,4 +174,47 @@ test('a 320x180 buffer renders without throwing', () => {
   for (let i = 3; i < buf.data.length; i += 4) {
     assert.equal(buf.data[i], 255);
   }
+});
+
+// --- T-015: the kept arrays, the unchanged models:false path ---
+
+test('frame 0 with models:false is byte-identical to before this ticket', () => {
+  // Frame 0 is the one frame where this ticket cannot change a byte:
+  // dusk 0 makes sunDirAt(dusk) the very vector SUN_DIR was, the beam
+  // strength is 0 so facing is 0 and flare(0) is the drawGlow default,
+  // and with models off there is no ground pass, no ids and no depth.
+  // The hash was measured on the code before this ticket.
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderLayers(buf, 0, { models: false });
+  assert.equal(
+    bytesHash(buf.data),
+    0x8b3b43b3,
+    'the models:false path changed'
+  );
+});
+
+test('frame 700 rendered twice gives identical bytes', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderFrame(a, 700);
+  renderFrame(b, 700);
+  assert.ok(
+    Buffer.from(a.data).equals(Buffer.from(b.data)),
+    'frame 700 differs between two runs'
+  );
+});
+
+test('nothing leaks between frames: 450 then 700 matches 700 alone', async () => {
+  // Two fresh copies of the module, so each starts with empty kept arrays.
+  const after450 = await import('../src/scene.js?leak-450');
+  const alone = await import('../src/scene.js?leak-alone');
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  after450.renderFrame(a, 450);
+  after450.renderFrame(a, 700);
+  alone.renderFrame(b, 700);
+  assert.ok(
+    Buffer.from(a.data).equals(Buffer.from(b.data)),
+    'frame 700 differs after frame 450 was rendered first'
+  );
 });
