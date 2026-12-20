@@ -229,12 +229,14 @@ test('frame 895 with beam:false is byte-identical to before this ticket', () => 
   // amount 0.42) are global, so they move this frame too. T-020 moved it
   // again: the surf runs inside the models pass, and this frame draws the
   // models. T-022 moved it again: the rock pass runs inside the models
-  // pass too. The hash below was re-measured on this branch after T-022.
+  // pass too. T-023 moved it again: the rock detail fades with distance
+  // and the bands no longer line up. The hash below was re-measured on
+  // this branch after T-023.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 895, { beam: false });
   assert.equal(
     bytesHash(buf.data),
-    0x64a8fd9e,
+    0x4002ffa0,
     'the beam:false path changed'
   );
 });
@@ -377,11 +379,12 @@ test('frame 300 (the beam points away) is pinned by its bytes', () => {
   // post-change frame, so the regression guard still guards. T-020 moved
   // it again: the surf runs inside the models pass and draws on this frame.
   // T-022 moved it again: the rock pass runs inside the models pass and
-  // draws on this frame too. The hash below was re-measured on this branch
-  // after T-022.
+  // draws on this frame too. T-023 moved it again: the rock detail fades
+  // with distance and the bands no longer line up. The hash below was
+  // re-measured on this branch after T-023.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderFrame(buf, 300);
-  assert.equal(bytesHash(buf.data), 0x8d6279c8, 'frame 300 changed');
+  assert.equal(bytesHash(buf.data), 0x37a144, 'frame 300 changed');
 });
 
 // --- T-020: the surf in the frame ---

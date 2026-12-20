@@ -256,3 +256,180 @@ test('the pass on the 2560x1440 preview scene takes under 150 ms', () => {
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 150, `took ${elapsed.toFixed(1)} ms, expected under 150 ms`);
 });
+
+// --- T-023: the distance fade, the broken bands and the new defaults ---
+
+// Draws the given faces from the given camera into a fresh buffer and
+// returns the buffer and the ids.
+function drawFromCam(cam, faces) {
+  const buf = createBuffer(W, H);
+  clear(buf, 0, 0, 0);
+  const ids = new Uint16Array(W * H);
+  drawFaces(buf, cam, faces, null, ids);
+  return { buf, ids };
+}
+
+// The mean absolute per-channel difference between two buffers over the
+// pixels that show face `id`.
+function meanAbsDiff(data, other, ids, id) {
+  let sum = 0;
+  let count = 0;
+  for (let k = 0; k < ids.length; k++) {
+    if (ids[k] !== id) continue;
+    const i4 = k * 4;
+    sum +=
+      Math.abs(data[i4] - other[i4]) +
+      Math.abs(data[i4 + 1] - other[i4 + 1]) +
+      Math.abs(data[i4 + 2] - other[i4 + 2]);
+    count++;
+  }
+  assert.ok(count > 0, `no pixel shows face ${id}`);
+  return sum / count / 3;
+}
+
+// A camera `pos` looking at the same target as the cliff scene, on the
+// existing vertical-quad scene.
+function camAt(pos) {
+  return createCamera({
+    pos,
+    target: [0, 2, 0],
+    fov: 60,
+    width: W,
+    height: H,
+  });
+}
+
+test('a wall point about 40 m from the camera still changes', () => {
+  const { flat, wall } = cliffScene();
+  // The camera 40 m back from the wall point [0, 6, -5].
+  const cam = camAt([0, 6, -45]);
+  const { buf, ids } = drawFromCam(cam, [flat, wall]);
+  const before = [...buf.data];
+
+  drawRockFx(buf, cam, [flat, wall], ids, {});
+
+  let changed = 0;
+  for (let k = 0; k < ids.length; k++) {
+    if (ids[k] !== 2) continue;
+    const i4 = k * 4;
+    if (
+      buf.data[i4] !== before[i4] ||
+      buf.data[i4 + 1] !== before[i4 + 1] ||
+      buf.data[i4 + 2] !== before[i4 + 2]
+    ) {
+      changed++;
+    }
+  }
+  assert.ok(changed > 0, 'the pass changed no wall pixel at 40 m');
+});
+
+test('the same wall point at about 1500 m changes no pixel at all', () => {
+  const { flat, wall } = cliffScene();
+  // The camera moved back so the wall point [0, 6, -5] is 1500 m away:
+  // det = exp(-1500 / 220) is far below 0.01 and every rock pixel is
+  // skipped.
+  const cam = camAt([0, 6, -1505]);
+  const { buf, ids } = drawFromCam(cam, [flat, wall]);
+  const before = [...buf.data];
+
+  drawRockFx(buf, cam, [flat, wall], ids, {});
+
+  assert.deepEqual([...buf.data], before, 'a pixel changed at 1500 m');
+});
+
+test('halving detailFar makes the near wall change less', () => {
+  const { cam, flat, wall } = cliffScene();
+  const { buf, ids } = drawCliff([flat, wall]);
+  const before = [...buf.data];
+
+  const full = createBuffer(W, H);
+  full.data.set(before, 0);
+  drawRockFx(full, cam, [flat, wall], ids, {});
+
+  const half = createBuffer(W, H);
+  half.data.set(before, 0);
+  drawRockFx(half, cam, [flat, wall], ids, { detailFar: 110 });
+
+  const a = meanAbsDiff(full.data, before, ids, 2);
+  const b = meanAbsDiff(half.data, before, ids, 2);
+  assert.ok(a > 0, 'the default pass changed nothing on the wall');
+  assert.ok(
+    b < a,
+    `detailFar 110 changed the wall as much as the default: ${b.toFixed(3)} vs ${a.toFixed(3)}`,
+  );
+});
+
+test('the defaults are detailFar 220, mottle 0.8, strataScale 0.9', () => {
+  const { cam, flat, wall } = cliffScene();
+  const { buf, ids } = drawCliff([flat, wall]);
+  const before = [...buf.data];
+
+  const def = createBuffer(W, H);
+  def.data.set(before, 0);
+  drawRockFx(def, cam, [flat, wall], ids, {});
+
+  // The same bytes when the three spec values are passed explicitly: the
+  // defaults are the spec values.
+  const explicit = createBuffer(W, H);
+  explicit.data.set(before, 0);
+  drawRockFx(explicit, cam, [flat, wall], ids, {
+    detailFar: 220,
+    mottle: 0.8,
+    strataScale: 0.9,
+  });
+  assert.deepEqual(
+    [...explicit.data],
+    [...def.data],
+    'the defaults are not detailFar 220, mottle 0.8, strataScale 0.9',
+  );
+
+  // And the old values are not the defaults any more.
+  const old = createBuffer(W, H);
+  old.data.set(before, 0);
+  drawRockFx(old, cam, [flat, wall], ids, { mottle: 0.6, strataScale: 1.3 });
+  assert.notDeepEqual(
+    [...old.data],
+    [...def.data],
+    'the old defaults still give the same bytes',
+  );
+});
+
+test('the strata no longer line up across the wall', () => {
+  const { cam, flat, wall } = cliffScene();
+  const { buf, ids } = drawCliff([flat, wall]);
+  drawRockFx(buf, cam, [flat, wall], ids, {});
+
+  // The row of the brightest wall pixel in the pixel column that shows the
+  // wall at world x. With the old 2 * n warp the bands were a sine of the
+  // world height and lined up across the whole wall; the 6 * n warp bends
+  // and breaks them, so the two brightest rows differ.
+  function brightestRow(worldX) {
+    const pr = project(cam, [worldX, 6, -5]);
+    assert.ok(pr !== null, 'the wall point is behind the camera');
+    const px = Math.floor(pr.x);
+    let bestRow = -1;
+    let best = -Infinity;
+    for (let py = 0; py < H; py++) {
+      const k = py * W + px;
+      if (ids[k] !== 2) continue;
+      const i4 = k * 4;
+      const v = (buf.data[i4] + buf.data[i4 + 1] + buf.data[i4 + 2]) / 3;
+      if (v > best) {
+        best = v;
+        bestRow = py;
+      }
+    }
+    assert.ok(bestRow >= 0, `no wall pixel in the column at world x = ${worldX}`);
+    return bestRow;
+  }
+
+  // Two columns 6 m apart in world x, on the tall wall seen close. With
+  // the old 2 * n warp these two brightest rows line up (they differ by
+  // 3 rows); the 6 * n warp breaks them apart.
+  const rowA = brightestRow(-3);
+  const rowB = brightestRow(3);
+  assert.ok(
+    Math.abs(rowA - rowB) > 4,
+    `the brightest rows line up: ${rowA} and ${rowB}, 6 m apart in world x`,
+  );
+});
