@@ -13,6 +13,17 @@ import { LAMP_POS, windowCentres, occluders } from './models.js';
 const WINDOWS = windowCentres();
 const OCCLUDERS = occluders();
 
+// The rock detail for drawRockFx. It does not change over the film, so it
+// is built once at module load as a frozen constant and the very same
+// object is returned every frame.
+const ROCK = Object.freeze({
+  strength: 0.55,
+  scale: 0.35,
+  steep: 0.5,
+  strataScale: 1.3,
+  mottle: 0.6,
+});
+
 // A normalized horizontal vector as two numbers, [x, z].
 function normalize2(x, z) {
   const len = Math.hypot(x, z);
@@ -31,7 +42,7 @@ function flare(facing) {
 }
 
 // envAt(frame) -> all per-frame settings in one object:
-// { dusk, t, lights, beam, sea, shade, ground, glint, surf, flare }.
+// { dusk, t, lights, beam, sea, shade, ground, rock, glint, surf, flare }.
 //   sea:  for drawSea — sky(elevation), deep water, horizon haze, the sun.
 //   shade: for makeShade — the hemisphere, the sun, the haze and the point
 //   lights: the lamp plus one light in front of every window that is on.
@@ -39,6 +50,9 @@ function flare(facing) {
 //   the long-shadow direction and strength (the long shadows fade out as
 //   the sun sets) and the light pools: one point per lit window, the same
 //   entries shade.points uses, and not the lamp.
+//   rock: for drawRockFx — the options for the rock detail on the cliff
+//   faces. It does not change over the film, so it is the very same frozen
+//   object every frame.
 //   glint: for drawSeaGlint — the options for the beam's light on the water,
 //   minus the lamp (scene.js adds that). dir is the very array beam.dir
 //   holds and strength is 0.85 * beam.strength, so the water lights up
@@ -124,6 +138,7 @@ export function envAt(frame) {
       shadowStrength,
       points: windowPoints,
     },
+    rock: ROCK,
     // The beam's light on the water: the options for drawSeaGlint minus the
     // lamp. dir is the same vector beam.dir holds, and strength follows the
     // beam, so the water lights up exactly when the beam does.

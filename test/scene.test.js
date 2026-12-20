@@ -4,7 +4,7 @@ import { createBuffer } from '../src/buffer.js';
 import { project, horizonY } from '../src/camera.js';
 import { cameraAt } from '../src/timeline.js';
 import { renderFrame, renderLayers, WIDTH, HEIGHT } from '../src/scene.js';
-import { windowCentres, LAMP_POS, LIGHTHOUSE_POS } from '../src/models.js';
+import { windowCentres, LAMP_POS, LIGHTHOUSE_POS, heightAt } from '../src/models.js';
 
 // How many pixels differ (by any RGB byte) between two buffers.
 function differingPixels(a, b) {
@@ -228,12 +228,13 @@ test('frame 895 with beam:false is byte-identical to before this ticket', () => 
   // a byte. T-018 moved this hash: the bloom numbers (threshold 215,
   // amount 0.42) are global, so they move this frame too. T-020 moved it
   // again: the surf runs inside the models pass, and this frame draws the
-  // models. The hash below was re-measured on this branch after T-020.
+  // models. T-022 moved it again: the rock pass runs inside the models
+  // pass too. The hash below was re-measured on this branch after T-022.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 895, { beam: false });
   assert.equal(
     bytesHash(buf.data),
-    0xb02b0eb2,
+    0x64a8fd9e,
     'the beam:false path changed'
   );
 });
@@ -375,10 +376,12 @@ test('frame 300 (the beam points away) is pinned by its bytes', () => {
   // whose hash was 0x4ca486d2. The spec numbers stay; this pin is the
   // post-change frame, so the regression guard still guards. T-020 moved
   // it again: the surf runs inside the models pass and draws on this frame.
-  // The hash below was re-measured on this branch after T-020.
+  // T-022 moved it again: the rock pass runs inside the models pass and
+  // draws on this frame too. The hash below was re-measured on this branch
+  // after T-022.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderFrame(buf, 300);
-  assert.equal(bytesHash(buf.data), 0x8bedcd69, 'frame 300 changed');
+  assert.equal(bytesHash(buf.data), 0x8d6279c8, 'frame 300 changed');
 });
 
 // --- T-020: the surf in the frame ---
@@ -446,4 +449,82 @@ test('frame 200 at 1280x720 renders in under 1 second', () => {
   renderLayers(buf, 200);
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 1000, `frame 200 took ${elapsed} ms`);
+});
+
+// --- T-022: the rock detail in the frame ---
+
+test('frame 300 with models:false is byte-identical to before this change', () => {
+  // The rock pass runs only inside the models pass, so switching the models
+  // off must not move a byte. The hash below was measured on this branch
+  // before the rock was wired in and re-measured after it: identical.
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderLayers(buf, 300, { models: false });
+  assert.equal(
+    bytesHash(buf.data),
+    0x7f1a4aac,
+    'the models:false path changed'
+  );
+});
+
+test('frame 300: the models pass differs from models:false on the cliff face', () => {
+  // The cliff is the steep ground at the coast. Three points on the front
+  // and left cliff faces (z = -58 and x = -100, where heightAt climbs from
+  // the sea to the top), projected into the frame: the rows around each
+  // point must differ once the models are drawn.
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 300, {});
+  renderLayers(b, 300, { models: false });
+  const cam = cameraAt(300, WIDTH, HEIGHT);
+  const probes = [
+    [-20, heightAt(-20, -58), -58],
+    [10, heightAt(10, -58), -58],
+    [-100, heightAt(-100, -20), -20],
+  ];
+  for (const p of probes) {
+    const pr = project(cam, p);
+    assert.ok(
+      pr !== null,
+      `the cliff point [${p}] is behind the camera at frame 300`
+    );
+    const row = Math.round(pr.y);
+    const y0 = Math.max(0, row - 8);
+    const y1 = Math.min(HEIGHT - 1, row + 8);
+    let n = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = 0; x < WIDTH; x++) {
+        const i = (y * WIDTH + x) * 4;
+        if (
+          a.data[i] !== b.data[i] ||
+          a.data[i + 1] !== b.data[i + 1] ||
+          a.data[i + 2] !== b.data[i + 2]
+        ) {
+          n++;
+        }
+      }
+    }
+    assert.ok(
+      n > 0,
+      `no pixel differs on the cliff rows around y = ${row} (point [${p}])`
+    );
+  }
+});
+
+test('frame 300 rendered twice with renderLayers gives identical bytes', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 300);
+  renderLayers(b, 300);
+  assert.ok(
+    Buffer.from(a.data).equals(Buffer.from(b.data)),
+    'frame 300 differs between two runs'
+  );
+});
+
+test('frame 300 at 1280x720 renders in under 1 second', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  const started = performance.now();
+  renderLayers(buf, 300);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 1000, `frame 300 took ${elapsed} ms`);
 });
