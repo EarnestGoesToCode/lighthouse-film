@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBuffer } from '../src/buffer.js';
-import { project } from '../src/camera.js';
+import { project, horizonY } from '../src/camera.js';
 import { cameraAt } from '../src/timeline.js';
 import { renderFrame, renderLayers, WIDTH, HEIGHT } from '../src/scene.js';
 import { windowCentres } from '../src/models.js';
@@ -217,4 +217,66 @@ test('nothing leaks between frames: 450 then 700 matches 700 alone', async () =>
     Buffer.from(a.data).equals(Buffer.from(b.data)),
     'frame 700 differs after frame 450 was rendered first'
   );
+});
+
+// --- T-017: the beam's light on the water ---
+
+test('frame 895 with beam:false is byte-identical to before this ticket', () => {
+  // The glint is part of the beam: switching the beam off must not change
+  // a byte. The hash was measured on the code before this ticket.
+  const buf = createBuffer(WIDTH, HEIGHT);
+  renderLayers(buf, 895, { beam: false });
+  assert.equal(
+    bytesHash(buf.data),
+    0x9bcd2926,
+    'the beam:false path changed'
+  );
+});
+
+test('frame 895: the water lights up below the horizon, not only under the shaft', () => {
+  // The beam swings in towards the camera, so a glitter path runs in
+  // towards the viewer: sea pixels well below the horizon differ, far from
+  // where the shaft is drawn.
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 895);
+  renderLayers(b, 895, { beam: false });
+  const cam = cameraAt(895, WIDTH, HEIGHT);
+  const py0 = Math.ceil(horizonY(cam)) + 100;
+  let n = 0;
+  for (let y = py0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      const i = (y * WIDTH + x) * 4;
+      if (
+        a.data[i] !== b.data[i] ||
+        a.data[i + 1] !== b.data[i + 1] ||
+        a.data[i + 2] !== b.data[i + 2]
+      ) {
+        n++;
+      }
+    }
+  }
+  assert.ok(
+    n > 5000,
+    `only ${n} sea pixels well below the horizon differ at frame 895`
+  );
+});
+
+test('frame 895 rendered twice gives identical bytes', () => {
+  const a = createBuffer(WIDTH, HEIGHT);
+  const b = createBuffer(WIDTH, HEIGHT);
+  renderLayers(a, 895);
+  renderLayers(b, 895);
+  assert.ok(
+    Buffer.from(a.data).equals(Buffer.from(b.data)),
+    'frame 895 differs between two runs'
+  );
+});
+
+test('frame 895 at 1280x720 renders in under 1 second', () => {
+  const buf = createBuffer(WIDTH, HEIGHT);
+  const started = performance.now();
+  renderLayers(buf, 895);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 1000, `frame 895 took ${elapsed} ms`);
 });

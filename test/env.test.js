@@ -166,3 +166,48 @@ test('flare: the lamp glow weights soften and widen with facing', () => {
     'flare(0) is not the same the second time'
   );
 });
+
+// --- T-017: the beam's light on the water ---
+
+test('glint.dir is the same array as beam.dir', () => {
+  for (const frame of [0, 450, 899]) {
+    const env = envAt(frame);
+    assert.equal(
+      env.glint.dir,
+      env.beam.dir,
+      `glint.dir is not the same vector as beam.dir at frame ${frame}`
+    );
+  }
+});
+
+test('glint.strength is 0.85 * beam.strength, and 0 while the beam is off', () => {
+  // Frame 320: the beam is rising (smoothstep(9.5, 12, t), t = 320/30).
+  const early = envAt(320);
+  assert.ok(
+    early.beam.strength > 0 && early.beam.strength < 1,
+    `beam strength at frame 320 is ${early.beam.strength}, expected between 0 and 1`
+  );
+  assert.equal(
+    early.glint.strength,
+    0.85 * early.beam.strength,
+    'glint strength at frame 320'
+  );
+  // Frame 760: the beam is at full strength.
+  const late = envAt(760);
+  assert.equal(late.beam.strength, 1, 'beam strength at frame 760');
+  assert.equal(late.glint.strength, 0.85, 'glint strength at frame 760');
+  // Frame 100: the beam is still off, so the water stays dark.
+  const off = envAt(100);
+  assert.equal(off.beam.strength, 0, 'beam strength at frame 100');
+  assert.equal(off.glint.strength, 0, 'glint strength at frame 100');
+});
+
+test('glint carries the drawSeaGlint options, minus the lamp', () => {
+  const env = envAt(760);
+  assert.equal(env.glint.spread, 0.06, 'glint.spread');
+  assert.deepEqual(env.glint.colour, [255, 236, 180], 'glint.colour');
+  assert.equal(env.glint.reach, 400, 'glint.reach');
+  assert.equal(env.glint.sharpness, 60, 'glint.sharpness');
+  assert.equal(env.glint.sheen, 0.25, 'glint.sheen');
+  assert.equal('lamp' in env.glint, false, 'glint must not carry a lamp');
+});
