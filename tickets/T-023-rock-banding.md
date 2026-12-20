@@ -15,6 +15,7 @@ src/env.js, src/clouds.js or any other module.
 ## Files this ticket may touch
 - src/rockfx.js
 - test/rockfx.test.js
+- test/scene.test.js
 
 Read first (do not edit): src/scene.js (how `drawRockFx` is called),
 src/env.js (the `ROCK` options it is called with), src/groundfx.js.
@@ -72,3 +73,21 @@ node render.js --frame 300 && node render.js --frame 700
   something is unclear, make the simplest choice that fits the spec and say
   what you chose in your report.
 - Commit as soon as the suite passes, then report.
+
+### Send-back 1
+The rock work itself is right and stays as it is. Two housekeeping things,
+both my fault in the first write-up.
+
+1. `test/scene.test.js` IS part of this ticket. The Done-when asked you to
+   re-measure the frame pins there and I left the file off the list above.
+   It is added now, so the dispatch check will stop complaining.
+
+2. Your branch has been merged up to main, which has gained the clouds
+   since you started: `drawClouds` now runs on every frame. The merge took
+   main's `test/scene.test.js` whole, so the pins in it are correct for the
+   clouds but do NOT yet account for your rock change. Two of them should
+   fail right now. Re-measure exactly those, change nothing else in that
+   file, and say in your report which values moved and that each is stable
+   across two renders.
+
+Do not touch `src/clouds.js`, `src/scene.js` or `src/env.js`.
