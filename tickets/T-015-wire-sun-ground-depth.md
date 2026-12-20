@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-015: Wire in the setting sun, the ground shadows and the depth-hidden beam
 
