@@ -10,6 +10,7 @@ import { drawSeaGlint } from './seaglint.js';
 import { allModels, windowCentres, LAMP_POS } from './models.js';
 import { drawFaces } from './render3d.js';
 import { drawGroundFx, sceneDepth } from './groundfx.js';
+import { drawRockFx } from './rockfx.js';
 import { drawSurf } from './surf.js';
 import { makeShade } from './lighting.js';
 import { drawBeam, drawGlow, beamFacing } from './beam.js';
@@ -118,6 +119,11 @@ export function renderLayers(buf, frame, opts = {}) {
     const cam2 = cameraAt(frame, lw, lh);
     ids.fill(0);
     drawFaces(layer, cam2, MODELS, makeShade(env.shade), ids);
+    // The rock detail: mottling and soft strata on the steep faces, straight
+    // after the faces and before the ground fx, so the contact shadows and
+    // the light pools darken and light the textured rock rather than the
+    // other way round.
+    drawRockFx(layer, cam2, MODELS, ids, env.rock);
     drawGroundFx(layer, cam2, MODELS, ids, env.ground);
     // The surf: the foam where the rock meets the sea, on the 2x layer with
     // the ids so it is antialiased with everything else. env.surf carries

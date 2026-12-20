@@ -270,3 +270,25 @@ test('surf: the shape of the band is the spec numbers, and carries no t', () => 
     assert.equal('t' in s, false, `surf must not carry a t at frame ${frame}`);
   }
 });
+
+// --- T-022: the rock ---
+
+test('rock: the five drawRockFx options with the spec numbers', () => {
+  const rock = envAt(0).rock;
+  assert.equal(rock.strength, 0.55, 'rock.strength');
+  assert.equal(rock.scale, 0.35, 'rock.scale');
+  assert.equal(rock.steep, 0.5, 'rock.steep');
+  assert.equal(rock.strataScale, 1.3, 'rock.strataScale');
+  assert.equal(rock.mottle, 0.6, 'rock.mottle');
+});
+
+test('rock: built once — the very same object every frame, and frozen', () => {
+  const a = envAt(0).rock;
+  const b = envAt(500).rock;
+  assert.equal(
+    a,
+    b,
+    'envAt(0).rock is not the very same object as envAt(500).rock'
+  );
+  assert.ok(Object.isFrozen(a), 'envAt(0).rock is not frozen');
+});
