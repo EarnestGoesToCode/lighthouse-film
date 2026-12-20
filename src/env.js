@@ -42,7 +42,8 @@ function flare(facing) {
 }
 
 // envAt(frame) -> all per-frame settings in one object:
-// { dusk, t, lights, beam, sea, shade, ground, rock, glint, surf, flare }.
+// { dusk, t, lights, beam, sea, shade, ground, rock, glint, surf, clouds,
+// flare }.
 //   sea:  for drawSea — sky(elevation), deep water, horizon haze, the sun.
 //   shade: for makeShade — the hemisphere, the sun, the haze and the point
 //   lights: the lamp plus one light in front of every window that is on.
@@ -60,6 +61,10 @@ function flare(facing) {
 //   surf: for drawSurf — the options for the foam at the foot of the
 //   headland, minus the t (scene.js adds that). The foam is lit by the
 //   sky, so it cools and dims as the light goes.
+//   clouds: for drawClouds — the options for the cloud bands over the sky,
+//   lit for the time of day: warm and bright over the sunset, cooling and
+//   dimming into the night so the stars still read through them. sunDir is
+//   the very vector sea.sunDir holds, not a second call.
 //   flare: a function facing -> { coreWeight, haloWeight } for drawGlow.
 export function envAt(frame) {
   const dusk = duskAt(frame);
@@ -161,6 +166,23 @@ export function envAt(frame) {
       texScale: 2.5,
       strength: 0.9 - 0.45 * dusk,
       colour: mixColor([250, 244, 236], [198, 212, 226], dusk),
+    },
+    // The clouds over the sky: the options for drawClouds, lit for the time
+    // of day — warm and bright over the sunset, cooling and dimming into
+    // the night. sunDir is the very vector sea.sunDir holds, not a second
+    // call.
+    clouds: {
+      dusk,
+      sunDir,
+      height: 900,
+      scale: 0.0016,
+      cover: 0.52,
+      soft: 0.16,
+      wind: 7,
+      far: 9000,
+      opacity: 0.85 - 0.35 * dusk,
+      lit: mixColor([255, 196, 150], [118, 120, 152], dusk),
+      dark: mixColor([86, 74, 104], [26, 28, 44], dusk),
     },
     flare,
   };
