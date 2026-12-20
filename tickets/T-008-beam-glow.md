@@ -1,4 +1,4 @@
-Status: open
+Status: in progress (qwen-1)
 
 # T-008: Lighthouse beam and lamp glow (additive light)
 
