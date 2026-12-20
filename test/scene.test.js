@@ -233,14 +233,15 @@ test('frame 895 with beam:false is byte-identical to before this ticket', () => 
   // again: the surf runs inside the models pass, and this frame draws the
   // models. T-022 moved it again: the rock pass runs inside the models
   // pass too. T-024 moved it again: the clouds are part of the sky and
-  // are drawn on every path, beam:false included. The hash below was
-  // re-measured on this branch after T-024 and is stable across two
-  // renders.
+  // are drawn on every path, beam:false included. T-023 moved it again:
+  // the rock detail now fades with distance, so the headland bytes differ
+  // from the pre-fade frame. The hash below was re-measured on this
+  // branch after T-023 and is stable across two renders.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderLayers(buf, 895, { beam: false });
   assert.equal(
     bytesHash(buf.data),
-    0x22a2fdaf,
+    0x7ce6ce09,
     'the beam:false path changed'
   );
 });
@@ -384,11 +385,13 @@ test('frame 300 (the beam points away) is pinned by its bytes', () => {
   // it again: the surf runs inside the models pass and draws on this frame.
   // T-022 moved it again: the rock pass runs inside the models pass and
   // draws on this frame too. T-024 moved it again: the clouds are part of
-  // the sky and are drawn on every path. The hash below was re-measured on
-  // this branch after T-024 and is stable across two renders.
+  // the sky and are drawn on every path. T-023 moved it again: the rock
+  // detail now fades with distance, so the headland bytes differ from the
+  // pre-fade frame. The hash below was re-measured on this branch after
+  // T-023 and is stable across two renders.
   const buf = createBuffer(WIDTH, HEIGHT);
   renderFrame(buf, 300);
-  assert.equal(bytesHash(buf.data), 0x0127a36b, 'frame 300 changed');
+  assert.equal(bytesHash(buf.data), 0xdf17087f, 'frame 300 changed');
 });
 
 // --- T-020: the surf in the frame ---
