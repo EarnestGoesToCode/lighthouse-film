@@ -93,3 +93,34 @@ node tools/preview-surf.js
 - Do not touch any file not listed above. Do not use the question tool: if
   something is unclear, make the simplest choice that fits the spec and say
   what you chose in your report.
+
+### Send-back 1
+The band is there and it follows the water, but it reads as a chessboard of
+flat grey squares, not foam: the `Math.floor` hash gives hard cells and at
+`texScale 0.6` each cell is 1.7 m across, which is enormous this close. It
+is also a solid wall of equal brightness from end to end. Four changes, all
+in src/surf.js (and the test values that pin them):
+
+(a) Smooth the texture. Add a local helper `vnoise(x, y)`: with
+`xi = Math.floor(x)`, `yi = Math.floor(y)`, `fx = x - xi`, `fy = y - yi`,
+`ux = fx * fx * (3 - 2 * fx)`, `uy = fy * fy * (3 - 2 * fy)`, return the
+bilinear blend of `hash2(xi, yi)`, `hash2(xi + 1, yi)`, `hash2(xi, yi + 1)`
+and `hash2(xi + 1, yi + 1)` by `ux` then `uy`. No allocation, no `Math.random`.
+
+(b) Finer and in three octaves. `texScale` default becomes 2.5 (was 0.6), and
+with `u = P[0] * texScale`, `w = P[2] * texScale`:
+`n1 = vnoise(u + 1.7 * t, w - 1.3 * t)`,
+`n2 = vnoise(u * 2.3 - 0.9 * t, w * 2.3 + 1.1 * t)`,
+`n3 = vnoise(u * 5.1 + 0.4 * t, w * 5.1 - 0.6 * t)`,
+`tex = 0.25 + 0.75 * (0.5 * n1 + 0.33 * n2 + 0.17 * n3)`.
+
+(c) Break the wall into patches. With
+`patch = smoothstep(0.35, 0.75, vnoise(P[0] * 0.12 + 0.3 * t, P[2] * 0.12 - 0.2 * t))`
+(`smoothstep` from src/mathutil.js), multiply `a` by `(0.35 + 0.65 * patch)`.
+
+(d) Thinner and whiter: default `band` 2.2 -> 1.4, `drop` 0.6 -> 0.45,
+`colour` [226, 238, 244] -> [240, 248, 252].
+
+Keep everything else, including the cheap reject in step 2 (its 1.2 margin is
+still right) and every test that already passes. Add one test that `vnoise`
+is continuous: two points 0.001 apart differ by less than 0.01.
