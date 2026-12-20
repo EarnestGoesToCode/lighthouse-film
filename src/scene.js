@@ -1,38 +1,45 @@
-// Scene constants and per-frame drawing. Must also run in a browser,
-// so no Node imports here.
-import { createCamera, horizonY } from './camera.js';
-import { duskAt, drawSky, horizonColor, SUN_DIR, sunGlow } from './sky.js';
-import { mixColor, hash2 } from './color.js';
+// Scene constants and per-frame drawing: the whole film frame in one call.
+// Must also run in a browser, so no Node imports here.
+import { createBuffer } from './buffer.js';
+import { cameraAt } from './timeline.js';
+import { envAt } from './env.js';
+import { drawSky, sunGlow, SUN_DIR } from './sky.js';
+import { horizonY } from './camera.js';
+import { drawSea } from './sea.js';
+import { allModels, windowCentres, LAMP_POS } from './models.js';
+import { drawFaces } from './render3d.js';
+import { makeShade } from './lighting.js';
+import { drawBeam, drawGlow, beamFacing } from './beam.js';
+import { clearLayer, compositeLayer, bloom, vignette } from './post.js';
 
 export const WIDTH = 1280, HEIGHT = 720, FPS = 30, FRAMES = 900;
 
-// The sea placeholder: a dark blue-green that darkens with dusk.
-const SEA_BASE = [16, 58, 60];
-const SEA_DARK = [5, 16, 24];
-const SEA_HAZE_DENSITY = 0.0025;
+// The models and the windows are built once at module load, not per frame.
+const MODELS = allModels();
+const WINDOWS = windowCentres();
 
-// Every pixel at or below the horizon: the pixel's ray intersected with the
-// plane y = 0 gives the distance, and the sea colour is hazed into the
-// horizon colour by that distance. Same maths as applyHaze, inlined to avoid
-// per-pixel allocations; writes straight into buf.data.
-function drawSea(buf, cam, dusk) {
+// The 2x layer the models are antialiased into. Kept between calls; it is
+// only re-created when the frame size changes.
+let layer = null;
+
+// Closes the seam under the sun: the sea gets the same sun glow the sky has,
+// so the two meet at the horizon with no hard line. Every sea pixel adds
+// sunGlow(gdot, 0, dusk) * hazeFactor times the glow colour [255, 170, 70],
+// exactly as the old placeholder sea did. Plain numbers only, no per-pixel
+// allocation; writes straight into buf.data on top of the real sea.
+function drawSunSeam(buf, cam, dusk) {
   const { width, height, data } = buf;
   const start = Math.max(0, Math.min(height, Math.ceil(horizonY(cam))));
   if (start >= height) return;
 
-  const [seaR, seaG, seaB] = mixColor(SEA_BASE, SEA_DARK, dusk);
-  const [horR, horG, horB] = horizonColor(dusk);
   const [fx, fy, fz] = cam.forward;
   const [rx, ry, rz] = cam.right;
   const [ux, uy, uz] = cam.up;
+  const [sunX, sunY, sunZ] = SUN_DIR;
   const w2 = width / 2;
   const h2 = height / 2;
   const focal = cam.focal;
   const camY = cam.pos[1];
-
-  // The sea uses the same sun glow as the sky (with elev = 0 over the sea),
-  // so the two meet at the horizon with no hard line.
-  const [sunX, sunY, sunZ] = SUN_DIR;
 
   for (let y = start; y < height; y++) {
     const vUp = h2 - y;
@@ -46,38 +53,83 @@ function drawSea(buf, cam, dusk) {
       const dirY = dy / len;
       // Distance from the camera to the plane y = 0 along this ray.
       const dist = dirY < 0 ? -camY / dirY : Infinity;
-      const f =
-        dist === Infinity ? 1 : 1 - Math.exp(-dist * SEA_HAZE_DENSITY);
-      let r = seaR + (horR - seaR) * f;
-      let g = seaG + (horG - seaG) * f;
-      let b = seaB + (horB - seaB) * f;
+      const hazeFactor =
+        dist === Infinity ? 1 : 1 - Math.exp(-dist * 0.0025);
       const gdot = (dx * sunX + dy * sunY + dz * sunZ) / len;
-      const glow = sunGlow(gdot, 0, dusk);
+      const glow = sunGlow(gdot, 0, dusk) * hazeFactor;
       if (glow > 0) {
-        r += 255 * glow;
-        g += 170 * glow;
-        b += 70 * glow;
+        const i = row + x * 4;
+        data[i] += 255 * glow;
+        data[i + 1] += 170 * glow;
+        data[i + 2] += 70 * glow;
       }
-      const dither = hash2(x, y) - 0.5;
-      const i = row + x * 4;
-      data[i] = r + dither;
-      data[i + 1] = g + dither;
-      data[i + 2] = b + dither;
-      data[i + 3] = 255;
     }
   }
 }
 
+// Draws the whole film frame into buf. opts = { models = true, beam = true,
+// post = true }: each step can be switched off (the tests compare them).
+export function renderLayers(buf, frame, opts = {}) {
+  const { models = true, beam = true, post = true } = opts;
+
+  // 1. The moving camera and the per-frame environment.
+  const cam = cameraAt(frame, buf.width, buf.height);
+  const env = envAt(frame);
+
+  // 2. The sky.
+  drawSky(buf, cam, env.dusk);
+
+  // 3. The real sea, then the sun glow that closes the seam under the sun.
+  //    The glow is gone by dusk 0.6 (sunGlow strength 0): skip the pass.
+  drawSea(buf, cam, env.t, env.sea);
+  if (env.dusk < 0.6) drawSunSeam(buf, cam, env.dusk);
+
+  // 4. The models, antialiased in a 2x layer and composited on top.
+  if (models) {
+    const lw = 2 * buf.width;
+    const lh = 2 * buf.height;
+    if (!layer || layer.width !== lw || layer.height !== lh) {
+      layer = createBuffer(lw, lh);
+    }
+    clearLayer(layer);
+    const cam2 = cameraAt(frame, lw, lh);
+    drawFaces(layer, cam2, MODELS, makeShade(env.shade));
+    compositeLayer(buf, layer, 2);
+  }
+
+  // 5. The beam, the lamp glow and the window glows.
+  if (beam) {
+    drawBeam(buf, cam, {
+      lamp: LAMP_POS,
+      dir: env.beam.dir,
+      strength: env.beam.strength,
+    });
+    const facing = beamFacing(cam, LAMP_POS, env.beam.dir) * env.beam.strength;
+    drawGlow(buf, cam, LAMP_POS, {
+      strength: env.lights.lamp * (0.9 + 3 * facing),
+      radius: 3 + 40 * facing,
+    });
+    for (const w of WINDOWS) {
+      const v = env.lights[w.light];
+      if (v > 0) {
+        drawGlow(buf, cam, w.pos, {
+          strength: 0.35 * v,
+          radius: 1.2,
+          minPixels: 2,
+          colour: [255, 190, 110],
+        });
+      }
+    }
+  }
+
+  // 6. Bloom and vignette.
+  if (post) {
+    bloom(buf, { threshold: 200, radius: 24, amount: 0.5 });
+    vignette(buf, 0.25);
+  }
+}
+
+// The whole frame, everything on.
 export function renderFrame(buf, frame) {
-  // Fixed camera for now; the camera path is a later ticket.
-  const cam = createCamera({
-    pos: [0, 6, -600],
-    target: [30, 40, 0],
-    fov: 40,
-    width: buf.width,
-    height: buf.height,
-  });
-  const dusk = duskAt(frame);
-  drawSky(buf, cam, dusk);
-  drawSea(buf, cam, dusk);
+  renderLayers(buf, frame);
 }
