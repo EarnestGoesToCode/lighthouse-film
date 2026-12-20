@@ -1,4 +1,4 @@
-Status: open
+Status: in progress (qwen-1)
 
 # T-012: Soft shadows and light pools on the ground
 
@@ -62,6 +62,13 @@ The caller clears `ids` (`ids.fill(0)`) before the call.
      normal `N`: `a = strength * Math.max(0, dot(N, (pos - P) / d)) / (1 + (d / radius) * (d / radius))`;
      add `face.colour * colour / 255 * a` per channel.
   Alpha is not changed. Skip the whole pass quickly for pixels with id 0.
+- `sceneDepth(cam, faces, ids, out)`: fills `out` (a `Float32Array` of
+  `cam.width * cam.height`, same size as `ids`) with, per pixel, the distance
+  along the unit view ray through the pixel centre to the plane of the face
+  seen there (ANY face, not only ground), or `Infinity` where `ids` is 0. If
+  the ray is nearly parallel to the plane (`|dot(N, D)| < 1e-6`) or the
+  distance comes out negative, use the distance to the face centre instead.
+  Returns `out`. (A later ticket uses it to hide the beam behind the land.)
 
 **tools/preview-ground.js** (Node only): scenes as in tools/preview-light.js,
 drawn with `ids`, then `drawGroundFx`. Use a raised camera so the ground is
@@ -91,6 +98,10 @@ Print each render time and the time of the ground pass alone.
   it and not 60 m away; pixels of a non-ground face and empty pixels are
   never changed; alpha never changes; the pass on the 1280x720 preview scene
   takes under 120 ms; same call twice from the same start gives the same bytes.
+  `sceneDepth`: on the flat test ground with the camera at height `h`, the
+  depth at a ground pixel equals `h / -D[1]` for that pixel's ray (within
+  0.1 percent); empty pixels are `Infinity`; a pixel on a nearer wall quad
+  gives the nearer distance; on the 2560x1440 preview scene it takes under 120 ms.
 - `node tools/preview-ground.js` writes the three PNGs. The boss looks at
   them: smooth dark contact shadows at the foot of the tower and houses, a
   soft long shadow fading with distance in ground-2, warm pools under the

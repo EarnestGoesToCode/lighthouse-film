@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-008: Lighthouse beam and lamp glow (additive light)
 
