@@ -52,8 +52,8 @@ test('--frame 450 writes frame-0450.png as a 1280x720 RGBA PNG', () => {
   assert.equal(png[24], 8); // bit depth
   assert.equal(png[25], 6); // colour type: RGBA
 
-  // The solid background of this ticket
-  assert.deepEqual(firstPixel(png), [24, 32, 64, 255]);
+  // The frame is a full scene since T-003; only the alpha is guaranteed.
+  assert.equal(firstPixel(png)[3], 255);
 });
 
 test('--frame 900 exits with code 1', () => {
