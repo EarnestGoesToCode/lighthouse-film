@@ -1,4 +1,4 @@
-Status: in progress (qwen-2)
+Status: done
 
 # T-013: Setting sun, calmer far sea, beam hidden behind land, softer flare
 
