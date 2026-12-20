@@ -1,4 +1,4 @@
-Status: open
+Status: in progress (qwen-1)
 
 # T-009: Camera path, timeline, and the index.html live player
 

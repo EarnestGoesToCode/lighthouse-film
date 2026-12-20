@@ -1,4 +1,4 @@
-Status: in progress (qwen-1)
+Status: done
 
 # T-003: Sky gradient with time of day, and haze by distance
 
