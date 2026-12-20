@@ -45,14 +45,6 @@ function findOpencode() {
 const opencode = findOpencode();
 try { await fetch('http://127.0.0.1:11434/api/version'); } catch { die('Ollama is not running: brew services start ollama'); }
 
-if (git(tree, 'status', '--porcelain').out) die(`${worker} has uncommitted changes in .worktrees/${worker}; look at them first`);
-if (!sendBack) {
-  if (git(ROOT, 'log', '--oneline', `main..crew/${worker}`).out)
-    die(`crew/${worker} has commits that are not in main; review and merge them first`);
-  const ff = git(tree, 'merge', '--ff-only', 'main');
-  if (!ff.ok) die(`cannot bring crew/${worker} up to main: ${ff.err}`);
-}
-
 const state = path.join(ROOT, '.crew', worker);
 fs.mkdirSync(path.join(state, 'logs'), { recursive: true });
 const lock = path.join(state, 'lock');
@@ -60,10 +52,18 @@ try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); } catch {
   const pid = Number(fs.readFileSync(lock, 'utf8'));
   let alive = true;
   try { process.kill(pid, 0); } catch { alive = false; }
-  if (alive) die(`${worker} is already busy (process ${pid})`);
+  if (alive) die(`${worker} is still working on a ticket (process ${pid}). Leave .worktrees/${worker} alone until it finishes`);
   fs.writeFileSync(lock, String(process.pid));
 }
 process.on('exit', () => fs.rmSync(lock, { force: true }));
+
+if (git(tree, 'status', '--porcelain').out) die(`${worker} has uncommitted changes in .worktrees/${worker}; look at them first`);
+if (!sendBack) {
+  if (git(ROOT, 'log', '--oneline', `main..crew/${worker}`).out)
+    die(`crew/${worker} has commits that are not in main; review and merge them first`);
+  const ff = git(tree, 'merge', '--ff-only', 'main');
+  if (!ff.ok) die(`cannot bring crew/${worker} up to main: ${ff.err}`);
+}
 
 // No Anthropic variable reaches the worker, and its data folder has no saved key.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ANTHROPIC|CLAUDE|OPENCODE)/.test(k)));
