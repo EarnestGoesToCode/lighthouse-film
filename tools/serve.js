@@ -1,20 +1,14 @@
 #!/usr/bin/env node
-// A small static file server so the browser can load the ES modules.
-// Node only, built-ins only. Usage: node tools/serve.js [port]
+// Local-only player and dashboard. Serve the assets they need, never a checkout.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pipeline } from 'node:stream/promises';
+import { pathToFileURL } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-const rawPort = process.argv[2];
-const port = rawPort === undefined ? 8080 : Number(rawPort);
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  console.error(`bad port: ${rawPort}`);
-  process.exit(1);
-}
-
+const ROOT = path.resolve(import.meta.dirname, '..');
+export const HOST = '127.0.0.1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -24,46 +18,87 @@ const TYPES = {
   '.mp4': 'video/mp4',
 };
 
-// The content type for a file extension, the dot included; the case does not
-// matter. An extension this server knows nothing about gets the generic
-// binary type.
 export function contentType(ext) {
   return TYPES[ext.toLowerCase()] ?? 'application/octet-stream';
 }
 
-const server = createServer(async (req, res) => {
-  let pathname;
-  try {
-    pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-  } catch {
-    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end('bad request');
-    return;
-  }
-  if (pathname === '/') pathname = '/index.html';
+const pages = new Set(['/index.html', '/dashboard.html', '/out/progress.json',
+  '/out/stats.json', '/out/film.mp4', '/out/contact-sheet.png']);
 
-  // Refuse anything that resolves outside the project folder.
-  const file = path.resolve(root, '.' + pathname);
-  if (file !== root && !file.startsWith(root + path.sep)) {
-    res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end('forbidden');
-    return;
-  }
+// Decode once without URL normalization, so dot segments cannot be elided.
+function asset(url) {
+  const name = decodeURIComponent(url.split('?', 1)[0]);
+  if (name === '/') return '/index.html';
+  if (pages.has(name) || /^\/src\/[a-zA-Z0-9_-]+\.js$/.test(name)) return name;
+  return null;
+}
 
-  try {
-    const data = await readFile(file);
-    const type = contentType(path.extname(file));
-    res.writeHead(200, { 'content-type': type });
-    res.end(data);
-  } catch {
-    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end('not found');
-  }
-});
+// Ignore unsupported range syntax. Return false for unsatisfiable requests.
+function movieRange(value, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(value ?? '');
+  if (!match || !(match[1] || match[2])) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  return start > end ? false : { start, end };
+}
 
-// Running this file is what starts the server; importing it starts nothing.
-if (typeof process.argv[1] === 'string' && process.argv[1].endsWith('serve.js')) {
-  server.listen(port, () => {
-    console.log(`serving ${root} at http://localhost:${port}/`);
+export function previewHandler(directory = ROOT) {
+  const root = path.resolve(directory);
+  return async (req, res) => {
+    const headers = {
+      'x-content-type-options': 'nosniff',
+      'cross-origin-resource-policy': 'same-origin',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+      'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    };
+    function empty(status, extra = {}) {
+      res.writeHead(status, { ...headers, ...extra });
+      res.end();
+    }
+    if (!/^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/i.test(req.headers.host ?? ''))
+      return empty(403);
+    if (req.method !== 'GET' && req.method !== 'HEAD')
+      return empty(405, { allow: 'GET, HEAD' });
+
+    let name;
+    try { name = asset(req.url); } catch { return empty(400); }
+    if (!name) return empty(404);
+    const file = path.join(root, name);
+    let handle;
+    try {
+      // Also exclude symlinks to hidden files or through a linked directory.
+      if (await realpath(file) !== file) return empty(404);
+      handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      const stat = await handle.stat();
+      if (!stat.isFile()) return empty(404);
+
+      const video = name === '/out/film.mp4';
+      if (video) headers['accept-ranges'] = 'bytes';
+      const range = video && req.method === 'GET' ? movieRange(req.headers.range, stat.size) : null;
+      if (range === false) return empty(416, { 'content-range': 'bytes */' + stat.size });
+      if (range) headers['content-range'] = 'bytes ' + range.start + '-' + range.end + '/' + stat.size;
+      headers['content-type'] = contentType(path.extname(file));
+      headers['content-length'] = range ? range.end - range.start + 1 : stat.size;
+      res.writeHead(range ? 206 : 200, headers);
+      if (req.method === 'HEAD' || !stat.size) return res.end();
+      await pipeline(handle.createReadStream({ ...range, autoClose: false }), res);
+    } catch {
+      if (!res.headersSent) return empty(404);
+      res.destroy();
+    } finally {
+      await handle?.close().catch(() => {});
+    }
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port = Number(process.argv[2] ?? 8080);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error('Expected a port from 1 to 65535');
+    process.exit(1);
+  }
+  createServer(previewHandler()).listen(port, HOST, () => {
+    console.log('Lighthouse preview at http://' + HOST + ':' + port + '/');
   });
 }
