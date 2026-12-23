@@ -15,7 +15,7 @@ The camera skims the water toward a rocky headland. Windows light up one at a ti
 
 ## Who built it?
 
-Lighthouse was our first test of a frontier AI model directing a film made with code. We started with **Fable** as director and finished with **Claude Opus in Claude Code**. The director split the [brief](BRIEF.md) into tasks, reviewed frames and asked for changes.
+Lighthouse was our first test of a frontier AI model directing a film made with code. **Claude Code** served as director, breaking the [brief](BRIEF.md) into tasks, reviewing frames and asking for changes.
 
 The two **local workers** were coding agents sharing one **Qwen 4** model on our computer through Ollama. They wrote the JavaScript and tests for effects like [the rotating beam](tickets/T-008-beam-glow.md). The renderer draws each frame from that code.
 
