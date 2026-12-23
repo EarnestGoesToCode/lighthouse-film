@@ -13,6 +13,12 @@ The camera skims the water toward a rocky headland. Windows light up one at a ti
 
 **[Download Lighthouse (MP4)](https://github.com/EarnestGoesToCode/lighthouse-film/releases/download/v1.0.0/Lighthouse.mp4)** · 30 seconds · 1280 × 720 · 30 fps · [Release notes](https://github.com/EarnestGoesToCode/lighthouse-film/releases/tag/v1.0.0)
 
+## Who built it?
+
+Lighthouse was our first test of a frontier AI model directing a film made with code. We started with **Fable** as director and finished with **Claude Opus in Claude Code**. The director split the [brief](BRIEF.md) into tasks, reviewed frames and asked for changes.
+
+The two **local workers** were coding agents sharing one **Qwen 4** model on our computer through Ollama. They wrote the JavaScript and tests for effects like [the rotating beam](tickets/T-008-beam-glow.md). The renderer draws each frame from that code.
+
 ## How the light moves
 
 The film is drawn in JavaScript, one frame at a time. [The camera path](src/timeline.js) determines which parts of the headland are visible. [The sea](src/sea.js) and [reflections](src/seaglint.js) share a changing sky. [The beam](src/beam.js) uses scene depth so the cliff and tower can block the light. [The final pass](src/scene.js) combines the layers in a 2D pixel buffer.
@@ -45,8 +51,4 @@ The [dashboard](http://127.0.0.1:8080/dashboard.html) shows render progress, the
 
 The preview server listens only on this computer. It serves the player, dashboard, browser modules and the dashboard's four output files. It does not expose the rest of the checkout.
 
-## Production notes
-
-[The brief](BRIEF.md) describes the original shot. [The tickets](tickets/) track how the director and two local coding workers built it. The crew tools are optional for playback and rendering.
-
-[Next film · Night Train](https://github.com/EarnestGoesToCode/train-film) · [Start a film with the V2 template](https://github.com/EarnestGoesToCode/film-crew-template)
+[Production tickets](tickets/) · [Next film · Night Train](https://github.com/EarnestGoesToCode/train-film) · [Start a film with the V2 template](https://github.com/EarnestGoesToCode/film-crew-template)
